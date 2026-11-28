@@ -1,0 +1,47 @@
+{
+  "supportedInterfaces": [
+    {
+      "url": "http://shipping-and-tracking-a2a.warehouse-systems.svc.cluster.local:8093/",
+      "protocolBinding": "JSONRPC",
+      "protocolVersion": "1.0"
+    }
+  ],
+  "capabilities": {
+    "pushNotifications": false,
+    "streaming": false
+  },
+  "defaultInputModes": [
+    "application/json",
+    "text/plain"
+  ],
+  "defaultOutputModes": [
+    "application/json",
+    "text/plain"
+  ],
+  "description": "Shipping & Tracking agent of the retail network: the read-only source of truth for where a package is. It answers the customer-visible journey of one package by tracking number: its state, the label's poNumber, assignmentId, orderId and tier, when it was handed over and delivered, and every stored scan. It never issues or voids a label, never records a scan, never reveals a ship-to address, and does not decide routing or delivery.",
+  "name": "shipping-and-tracking",
+  "provider": {
+    "organization": "IQVO",
+    "url": "https://github.com/IQVO/shipping-and-tracking"
+  },
+  "skills": [
+    {
+      "description": "Read the customer-visible journey of one package by its trackingNumber: the state (LABELLED, HANDED_OVER, IN_TRANSIT, AT_STATION, OUT_FOR_DELIVERY, DELIVERED, RETURNED, LOST or VOIDED), the poNumber, assignmentId, orderId and tier of its label, handedOverAt and deliveredAt when they happened, the day-of ETA window (etaStart, etaEnd) while the package is out for delivery, and every stored scan in the order they were recorded, each with its scanType, nodeId, when, and applied (false for a scan stored out of order or without an edge from the state it met). Answers a 404 problem when no journey has that tracking number. Persists nothing.",
+      "examples": [
+        "{\"skill\":\"get_journey\",\"arguments\":{\"trackingNumber\":\"RN0123456789ABCDEF\"}}"
+      ],
+      "id": "get_journey",
+      "inputModes": [
+        "application/json"
+      ],
+      "name": "Track one package",
+      "tags": [
+        "shipping",
+        "tracking",
+        "journey",
+        "read"
+      ]
+    }
+  ],
+  "version": "4fa285a-arm64"
+}

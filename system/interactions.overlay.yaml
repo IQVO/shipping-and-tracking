@@ -1,0 +1,535 @@
+# Interactions of shipping-and-tracking (STANDARD.md Part B): every call this context
+# MAKES (technology + operation + business) and every event it consumes.
+#
+# One synchronous call: GetShipTo on customer-ordering (GET /orders/{orderId}/ship-to),
+# made by IssueLabel and by IssueReturnLabel before their transaction opens (CLAUDE.md,
+# ADR 0002 A9). No other rest/mcp/a2a call: the MCP server (tool get_journey) and the
+# A2A agent (skill get_journey) are read-only and call no sibling.
+# Thirteen events are published on retailnetwork.shipping-and-tracking.events through the
+# transactional outbox; nothing is published on an analytics topic (apis/asyncapi.yaml).
+# Not mapped: the analytics projector (cmd/st-projector) reads this context's OWN topic;
+# it is not a consumption from a sibling and is not declared as a subscription.
+apiVersion: warehouse/interactions/v1
+application: ../application.yaml
+
+interactions:
+
+  # --- outbound calls: GetShipTo on customer-ordering
+  - id: issue-label-call-get-ship-to
+    technology: rest
+    operation:
+      asset: customer-ordering/openapi
+      id: getShipTo
+      effect: read
+      rest: { method: GET, path: "/orders/{orderId}/ship-to" }
+    business:
+      capability: shipping.label-issuing
+      process: label-issuing
+      useCase: IssueLabel
+      triggers:
+        - { kind: api, via: rest, ref: issueLabel, actor: "agent:vendor-connectivity" }
+      purpose: Read the order's ship-to from customer-ordering, before the transaction opens, to seal its encrypted snapshot and derive the stopKey and destination postal prefix of the label (a pickup order needs no address and makes no call).
+      criticality: blocking
+      onFailure: no label is stored and the request is refused ship-to-unavailable until customer-ordering answers
+
+  - id: issue-return-label-call-get-ship-to
+    technology: rest
+    operation:
+      asset: customer-ordering/openapi
+      id: getShipTo
+      effect: read
+      rest: { method: GET, path: "/orders/{orderId}/ship-to" }
+    business:
+      capability: shipping.return-labelling
+      process: return-label-issuing
+      useCase: IssueReturnLabel
+      triggers:
+        - { kind: api, via: rest, ref: issueReturnLabel, actor: "agent:customer-returns" }
+      purpose: Read the ship-to of the returned order from customer-ordering, before the transaction opens, to seal its snapshot and derive the same stopKey as the outbound label.
+      criticality: blocking
+      onFailure: no label is stored and the request is refused ship-to-unavailable until customer-ordering answers
+
+  # --- IssueLabel
+  - id: issue-label-publish-label-issued
+    technology: event.publish
+    operation:
+      asset: shipping-and-tracking/asyncapi
+      id: publishShippingAndTrackingEvents
+      effect: write
+      event: { channel: retailnetwork.shipping-and-tracking.events, type: com.retailnetwork.logistics.shipping-and-tracking.label.LabelIssued }
+    business:
+      capability: shipping.label-issuing
+      process: label-issuing
+      useCase: IssueLabel
+      triggers:
+        - { kind: api, via: rest, ref: issueLabel, actor: "agent:vendor-connectivity" }
+      purpose: Announce that a shipping label was issued for one package and its journey started LABELLED, with the opaque stopKey and destination postal prefix, never the ship-to address.
+      criticality: best-effort
+      onFailure: outbox-retry
+
+  # --- IssueReturnLabel
+  - id: issue-return-label-publish-label-issued
+    technology: event.publish
+    operation:
+      asset: shipping-and-tracking/asyncapi
+      id: publishShippingAndTrackingEvents
+      effect: write
+      event: { channel: retailnetwork.shipping-and-tracking.events, type: com.retailnetwork.logistics.shipping-and-tracking.label.LabelIssued }
+    business:
+      capability: shipping.return-labelling
+      process: return-label-issuing
+      useCase: IssueReturnLabel
+      triggers:
+        - { kind: api, via: rest, ref: issueReturnLabel, actor: "agent:customer-returns" }
+      purpose: Announce the reverse label (purpose RETURN) of one package of a customer return; it has no journey and its stopKey equals the outbound label's.
+      criticality: best-effort
+      onFailure: outbox-retry
+
+  # --- VoidLabel
+  - id: void-label-publish-label-voided
+    technology: event.publish
+    operation:
+      asset: shipping-and-tracking/asyncapi
+      id: publishShippingAndTrackingEvents
+      effect: write
+      event: { channel: retailnetwork.shipping-and-tracking.events, type: com.retailnetwork.logistics.shipping-and-tracking.label.LabelVoided }
+    business:
+      capability: shipping.label-voiding
+      process: label-voiding
+      useCase: VoidLabel
+      triggers:
+        - { kind: api, via: rest, ref: voidLabel, actor: "human:operator" }
+      purpose: Announce that an ISSUED label was voided (the LABELLED journey is closed VOIDED; refused once the package was handed over).
+      criticality: best-effort
+      onFailure: outbox-retry
+
+  # --- RecordScan
+  - id: record-scan-publish-package-scanned
+    technology: event.publish
+    operation:
+      asset: shipping-and-tracking/asyncapi
+      id: publishShippingAndTrackingEvents
+      effect: write
+      event: { channel: retailnetwork.shipping-and-tracking.events, type: com.retailnetwork.logistics.shipping-and-tracking.journey.PackageScanned }
+    business:
+      capability: tracking.package-journey
+      process: scan-recording
+      useCase: RecordScan
+      triggers:
+        - { kind: api, via: rest, ref: recordScan, actor: "human:operator" }
+      purpose: Announce one stored and applied scan on a package journey, with its node, scan type, instant and the resulting journey state.
+      criticality: best-effort
+      onFailure: outbox-retry
+
+  # --- ReportCarrierEvent
+  - id: report-carrier-event-publish-package-scanned
+    technology: event.publish
+    operation:
+      asset: shipping-and-tracking/asyncapi
+      id: publishShippingAndTrackingEvents
+      effect: write
+      event: { channel: retailnetwork.shipping-and-tracking.events, type: com.retailnetwork.logistics.shipping-and-tracking.journey.PackageScanned }
+    business:
+      capability: tracking.carrier-handoff
+      process: carrier-event-reporting
+      useCase: ReportCarrierEvent
+      triggers:
+        - { kind: api, via: rest, ref: reportCarrierEvent, actor: "agent:carrier" }
+      purpose: Announce the scan an external carrier's report (picked up, out for delivery, delivered, delivery failed) produced on the journey.
+      criticality: best-effort
+      onFailure: outbox-retry
+
+  # --- ApplyScans
+  - id: apply-scans-publish-package-scanned
+    technology: event.publish
+    operation:
+      asset: shipping-and-tracking/asyncapi
+      id: publishShippingAndTrackingEvents
+      effect: write
+      event: { channel: retailnetwork.shipping-and-tracking.events, type: com.retailnetwork.logistics.shipping-and-tracking.journey.PackageScanned }
+    business:
+      capability: tracking.package-journey
+      process: consumed-scan-folding
+      useCase: ApplyScans
+      triggers:
+        - { kind: event, ref: com.retailnetwork.partner.vendor-connectivity.purchaseorder.VendorShipmentConfirmed, actor: system }
+        - { kind: event, ref: com.retailnetwork.logistics.linehaul-transportation.load.LoadDeparted, actor: system }
+        - { kind: event, ref: com.retailnetwork.logistics.linehaul-transportation.load.LoadArrived, actor: system }
+        - { kind: event, ref: com.retailnetwork.logistics.last-mile-delivery.route.PackageOutForDelivery, actor: system }
+        - { kind: event, ref: com.retailnetwork.logistics.last-mile-delivery.route.DeliveryAttempted, actor: system }
+      purpose: Announce each scan folded into a journey from a consumed vendor, linehaul or last-mile fact.
+      criticality: best-effort
+      onFailure: outbox-retry
+
+  # --- RecordScan
+  - id: record-scan-publish-package-handed-over
+    technology: event.publish
+    operation:
+      asset: shipping-and-tracking/asyncapi
+      id: publishShippingAndTrackingEvents
+      effect: write
+      event: { channel: retailnetwork.shipping-and-tracking.events, type: com.retailnetwork.logistics.shipping-and-tracking.journey.PackageHandedOver }
+    business:
+      capability: tracking.package-journey
+      process: scan-recording
+      useCase: RecordScan
+      triggers:
+        - { kind: api, via: rest, ref: recordScan, actor: "human:operator" }
+      purpose: Announce that a LABELLED package was handed over (PICKUP_DEPARTURE scan), which makes its label unvoidable.
+      criticality: best-effort
+      onFailure: outbox-retry
+
+  # --- ApplyScans
+  - id: apply-scans-publish-package-handed-over
+    technology: event.publish
+    operation:
+      asset: shipping-and-tracking/asyncapi
+      id: publishShippingAndTrackingEvents
+      effect: write
+      event: { channel: retailnetwork.shipping-and-tracking.events, type: com.retailnetwork.logistics.shipping-and-tracking.journey.PackageHandedOver }
+    business:
+      capability: tracking.package-journey
+      process: consumed-scan-folding
+      useCase: ApplyScans
+      triggers:
+        - { kind: event, ref: com.retailnetwork.logistics.linehaul-transportation.load.LoadDeparted, actor: system }
+      purpose: Announce that a LABELLED package was handed over when linehaul reported its pickup departure (departureKind PICKUP, or absent while LABELLED).
+      criticality: best-effort
+      onFailure: outbox-retry
+
+  # --- RecordScan
+  - id: record-scan-publish-package-handed-to-carrier
+    technology: event.publish
+    operation:
+      asset: shipping-and-tracking/asyncapi
+      id: publishShippingAndTrackingEvents
+      effect: write
+      event: { channel: retailnetwork.shipping-and-tracking.events, type: com.retailnetwork.logistics.shipping-and-tracking.journey.PackageHandedToCarrier }
+    business:
+      capability: tracking.carrier-handoff
+      process: scan-recording
+      useCase: RecordScan
+      triggers:
+        - { kind: api, via: rest, ref: recordScan, actor: "human:operator" }
+      purpose: Announce that a package at the delivery station was handed to the carrier chosen for its CARRIER_HANDOFF area (CARRIER_HANDOFF scan).
+      criticality: best-effort
+      onFailure: outbox-retry
+
+  # --- ReportCarrierEvent
+  - id: report-carrier-event-publish-package-handed-to-carrier
+    technology: event.publish
+    operation:
+      asset: shipping-and-tracking/asyncapi
+      id: publishShippingAndTrackingEvents
+      effect: write
+      event: { channel: retailnetwork.shipping-and-tracking.events, type: com.retailnetwork.logistics.shipping-and-tracking.journey.PackageHandedToCarrier }
+    business:
+      capability: tracking.carrier-handoff
+      process: carrier-event-reporting
+      useCase: ReportCarrierEvent
+      triggers:
+        - { kind: api, via: rest, ref: reportCarrierEvent, actor: "agent:carrier" }
+      purpose: Announce that a package at the delivery station was handed to the carrier when the carrier reported PICKED_UP.
+      criticality: best-effort
+      onFailure: outbox-retry
+
+  # --- RecordScan
+  - id: record-scan-publish-package-delivered
+    technology: event.publish
+    operation:
+      asset: shipping-and-tracking/asyncapi
+      id: publishShippingAndTrackingEvents
+      effect: write
+      event: { channel: retailnetwork.shipping-and-tracking.events, type: com.retailnetwork.logistics.shipping-and-tracking.journey.PackageDelivered }
+    business:
+      capability: tracking.package-journey
+      process: scan-recording
+      useCase: RecordScan
+      triggers:
+        - { kind: api, via: rest, ref: recordScan, actor: "human:operator" }
+      purpose: Announce that an OUT_FOR_DELIVERY package was delivered (DELIVERED scan); the journey closes.
+      criticality: best-effort
+      onFailure: outbox-retry
+
+  # --- ReportCarrierEvent
+  - id: report-carrier-event-publish-package-delivered
+    technology: event.publish
+    operation:
+      asset: shipping-and-tracking/asyncapi
+      id: publishShippingAndTrackingEvents
+      effect: write
+      event: { channel: retailnetwork.shipping-and-tracking.events, type: com.retailnetwork.logistics.shipping-and-tracking.journey.PackageDelivered }
+    business:
+      capability: tracking.carrier-handoff
+      process: carrier-event-reporting
+      useCase: ReportCarrierEvent
+      triggers:
+        - { kind: api, via: rest, ref: reportCarrierEvent, actor: "agent:carrier" }
+      purpose: Announce that a package was delivered when the carrier reported DELIVERED.
+      criticality: best-effort
+      onFailure: outbox-retry
+
+  # --- ApplyScans
+  - id: apply-scans-publish-package-delivered
+    technology: event.publish
+    operation:
+      asset: shipping-and-tracking/asyncapi
+      id: publishShippingAndTrackingEvents
+      effect: write
+      event: { channel: retailnetwork.shipping-and-tracking.events, type: com.retailnetwork.logistics.shipping-and-tracking.journey.PackageDelivered }
+    business:
+      capability: tracking.package-journey
+      process: consumed-scan-folding
+      useCase: ApplyScans
+      triggers:
+        - { kind: event, ref: com.retailnetwork.logistics.last-mile-delivery.route.DeliveryAttempted, actor: system }
+      purpose: Announce that a package was delivered when last-mile reported a DELIVERED attempt on a ship-to journey.
+      criticality: best-effort
+      onFailure: outbox-retry
+
+  # --- RecordScan
+  - id: record-scan-publish-package-ready-for-collection
+    technology: event.publish
+    operation:
+      asset: shipping-and-tracking/asyncapi
+      id: publishShippingAndTrackingEvents
+      effect: write
+      event: { channel: retailnetwork.shipping-and-tracking.events, type: com.retailnetwork.logistics.shipping-and-tracking.journey.PackageReadyForCollection }
+    business:
+      capability: tracking.pickup-collection
+      process: scan-recording
+      useCase: RecordScan
+      triggers:
+        - { kind: api, via: rest, ref: recordScan, actor: "human:operator" }
+      purpose: Announce that a package reached its pickup point and is collectable until holdUntil (POINT_DEPOSITED scan).
+      criticality: best-effort
+      onFailure: outbox-retry
+
+  # --- ApplyScans
+  - id: apply-scans-publish-package-ready-for-collection
+    technology: event.publish
+    operation:
+      asset: shipping-and-tracking/asyncapi
+      id: publishShippingAndTrackingEvents
+      effect: write
+      event: { channel: retailnetwork.shipping-and-tracking.events, type: com.retailnetwork.logistics.shipping-and-tracking.journey.PackageReadyForCollection }
+    business:
+      capability: tracking.pickup-collection
+      process: consumed-scan-folding
+      useCase: ApplyScans
+      triggers:
+        - { kind: event, ref: com.retailnetwork.logistics.last-mile-delivery.route.DeliveryAttempted, actor: system }
+      purpose: Announce that a package reached its pickup point when last-mile reported a DELIVERED attempt on a pickup journey (recorded as POINT_DEPOSITED).
+      criticality: best-effort
+      onFailure: outbox-retry
+
+  # --- RecordScan
+  - id: record-scan-publish-package-collected
+    technology: event.publish
+    operation:
+      asset: shipping-and-tracking/asyncapi
+      id: publishShippingAndTrackingEvents
+      effect: write
+      event: { channel: retailnetwork.shipping-and-tracking.events, type: com.retailnetwork.logistics.shipping-and-tracking.journey.PackageCollected }
+    business:
+      capability: tracking.pickup-collection
+      process: scan-recording
+      useCase: RecordScan
+      triggers:
+        - { kind: api, via: rest, ref: recordScan, actor: "human:operator" }
+      purpose: Announce that the shopper collected a READY_FOR_COLLECTION package at its pickup point (COLLECTED scan); the journey closes.
+      criticality: best-effort
+      onFailure: outbox-retry
+
+  # --- ApplyEtaWindows
+  - id: apply-eta-windows-publish-package-eta-window-assigned
+    technology: event.publish
+    operation:
+      asset: shipping-and-tracking/asyncapi
+      id: publishShippingAndTrackingEvents
+      effect: write
+      event: { channel: retailnetwork.shipping-and-tracking.events, type: com.retailnetwork.logistics.shipping-and-tracking.journey.PackageEtaWindowAssigned }
+    business:
+      capability: tracking.delivery-eta
+      process: eta-window-assignment
+      useCase: ApplyEtaWindows
+      triggers:
+        - { kind: event, ref: com.retailnetwork.logistics.last-mile-delivery.route.StopEtaWindowAssigned, actor: system }
+      purpose: Announce the day-of ETA window stored on a journey from last-mile's StopEtaWindowAssigned.
+      criticality: best-effort
+      onFailure: outbox-retry
+
+  # --- RelayDeliveryPointFlag
+  - id: relay-delivery-point-flag-publish-package-delivery-point-flagged
+    technology: event.publish
+    operation:
+      asset: shipping-and-tracking/asyncapi
+      id: publishShippingAndTrackingEvents
+      effect: write
+      event: { channel: retailnetwork.shipping-and-tracking.events, type: com.retailnetwork.logistics.shipping-and-tracking.journey.PackageDeliveryPointFlagged }
+    business:
+      capability: tracking.delivery-point-flag
+      process: delivery-point-flag-relay
+      useCase: RelayDeliveryPointFlag
+      triggers:
+        - { kind: event, ref: com.retailnetwork.logistics.last-mile-delivery.deliverypointprofile.DeliveryPointFlagged, actor: system }
+      purpose: Relay, per package, that last-mile flagged its delivery point (NOT_HOME or ACCESS_PROBLEM) so the order can be notified.
+      criticality: best-effort
+      onFailure: outbox-retry
+
+  # --- ReturnToSender
+  - id: return-to-sender-publish-package-returned
+    technology: event.publish
+    operation:
+      asset: shipping-and-tracking/asyncapi
+      id: publishShippingAndTrackingEvents
+      effect: write
+      event: { channel: retailnetwork.shipping-and-tracking.events, type: com.retailnetwork.logistics.shipping-and-tracking.journey.PackageReturned }
+    business:
+      capability: tracking.package-return
+      process: return-to-sender
+      useCase: ReturnToSender
+      triggers:
+        - { kind: event, ref: com.retailnetwork.logistics.last-mile-delivery.packageattempthistory.PackageReturnInitiated, actor: system }
+      purpose: Announce that a package returned to the sender when last-mile initiated its return; the journey closes.
+      criticality: best-effort
+      onFailure: outbox-retry
+
+  # --- SweepUncollected (scheduler job uncollected-sweep (cmd/api startJobs))
+  - id: sweep-uncollected-publish-package-returned
+    technology: event.publish
+    operation:
+      asset: shipping-and-tracking/asyncapi
+      id: publishShippingAndTrackingEvents
+      effect: write
+      event: { channel: retailnetwork.shipping-and-tracking.events, type: com.retailnetwork.logistics.shipping-and-tracking.journey.PackageReturned }
+    business:
+      capability: tracking.pickup-collection
+      process: uncollected-return
+      useCase: SweepUncollected
+      triggers:
+        - { kind: schedule, ref: uncollected-sweep, actor: system }
+      purpose: Announce that a pickup package nobody collected before its hold deadline returned to the sender (reason UNCOLLECTED).
+      criticality: best-effort
+      onFailure: outbox-retry
+
+  # --- SweepSilence (scheduler job silence-sweep (cmd/api startJobs, tick SWEEP interval))
+  - id: sweep-silence-publish-package-exception-raised
+    technology: event.publish
+    operation:
+      asset: shipping-and-tracking/asyncapi
+      id: publishShippingAndTrackingEvents
+      effect: write
+      event: { channel: retailnetwork.shipping-and-tracking.events, type: com.retailnetwork.logistics.shipping-and-tracking.journey.PackageExceptionRaised }
+    business:
+      capability: tracking.silence-detection
+      process: exception-on-silence
+      useCase: SweepSilence
+      triggers:
+        - { kind: schedule, ref: silence-sweep, actor: system }
+      purpose: "Announce a NO_SCAN exception: a package got no scan within its service tier's silence window."
+      criticality: best-effort
+      onFailure: outbox-retry
+
+  - id: sweep-silence-publish-package-lost
+    technology: event.publish
+    operation:
+      asset: shipping-and-tracking/asyncapi
+      id: publishShippingAndTrackingEvents
+      effect: write
+      event: { channel: retailnetwork.shipping-and-tracking.events, type: com.retailnetwork.logistics.shipping-and-tracking.journey.PackageLost }
+    business:
+      capability: tracking.silence-detection
+      process: exception-on-silence
+      useCase: SweepSilence
+      triggers:
+        - { kind: schedule, ref: silence-sweep, actor: system }
+      purpose: "Announce that a package was declared lost: its NO_SCAN exception stayed unanswered for the escalation window."
+      criticality: best-effort
+      onFailure: outbox-retry
+
+subscriptions:
+
+  - id: consume-node-topology-node-topology-events
+    operation:
+      asset: node-topology/asyncapi
+      id: publishNodeTopologyEvents
+      consumerOperation: consumeNodeTopologyEvents
+      event:
+        channel: retailnetwork.node-topology.events
+        types:
+          - com.retailnetwork.logistics.node-topology.servicearea.ServiceAreaAssigned
+          - com.retailnetwork.logistics.node-topology.node.NodeRegistered
+          - com.retailnetwork.logistics.node-topology.node.NodeActivated
+          - com.retailnetwork.logistics.node-topology.node.NodeSuspended
+          - com.retailnetwork.logistics.node-topology.node.NodeRetired
+    business:
+      capability: tracking.network-reference-data
+      process: network-view-keeping
+      useCases: [ApplyAreaAssignment, NotePickupPoint, NoteNodeDestination]
+      purpose: "Keep the local views of node-topology current: area delivery mode, carrier options and delivery station per postal prefix (ServiceAreaAssigned), the destination prefix of every node (NodeRegistered) and the state of pickup points (node lifecycle)."
+
+  - id: consume-vendor-connectivity-vendor-connectivity-events
+    operation:
+      asset: vendor-connectivity/asyncapi
+      id: publishVendorConnectivityEvents
+      consumerOperation: consumeVendorConnectivityEvents
+      event:
+        channel: retailnetwork.vendor-connectivity.events
+        types:
+          - com.retailnetwork.partner.vendor-connectivity.purchaseorder.VendorShipmentConfirmed
+    business:
+      capability: tracking.package-journey
+      process: consumed-scan-folding
+      useCases: [ApplyScans]
+      purpose: Record a SHIPMENT_CONFIRMED scan on the journey of each tracking number the vendor confirmed as shipped.
+
+  - id: consume-linehaul-transportation-linehaul-transportation-events
+    operation:
+      asset: linehaul-transportation/asyncapi
+      id: publishLinehaulEvents
+      consumerOperation: consumeLinehaulTransportationEvents
+      event:
+        channel: retailnetwork.linehaul-transportation.events
+        types:
+          - com.retailnetwork.logistics.linehaul-transportation.load.LoadDeparted
+          - com.retailnetwork.logistics.linehaul-transportation.load.LoadArrived
+    business:
+      capability: tracking.package-journey
+      process: consumed-scan-folding
+      useCases: [ApplyScans]
+      purpose: Record departure and arrival scans (pickup departure, transit or station arrival) on the journey of each package of a load.
+
+  - id: consume-last-mile-delivery-last-mile-delivery-events
+    operation:
+      asset: last-mile-delivery/asyncapi
+      id: publishLastMileEvents
+      consumerOperation: consumeLastMileDeliveryEvents
+      event:
+        channel: retailnetwork.last-mile-delivery.events
+        types:
+          - com.retailnetwork.logistics.last-mile-delivery.route.PackageOutForDelivery
+          - com.retailnetwork.logistics.last-mile-delivery.route.DeliveryAttempted
+          - com.retailnetwork.logistics.last-mile-delivery.packageattempthistory.PackageReturnInitiated
+          - com.retailnetwork.logistics.last-mile-delivery.route.StopEtaWindowAssigned
+          - com.retailnetwork.logistics.last-mile-delivery.deliverypointprofile.DeliveryPointFlagged
+    business:
+      capability: tracking.package-journey
+      process: last-mile-fact-folding
+      useCases: [ApplyScans, ReturnToSender, ApplyEtaWindows, RelayDeliveryPointFlag]
+      purpose: "Fold last-mile facts into journeys: out-for-delivery and delivery-attempt scans, the return to sender, the day-of ETA window and the delivery-point flag."
+
+  - id: consume-offer-availability-offer-availability-events
+    operation:
+      asset: offer-availability/asyncapi
+      id: publishOfferAvailabilityEvents
+      consumerOperation: consumeOfferAvailabilityEvents
+      event:
+        channel: retailnetwork.offer-availability.events
+        types:
+          - com.retailnetwork.commerce.offer-availability.catalogitem.CatalogItemCreated
+    business:
+      capability: tracking.package-dimensions
+      process: catalog-dimension-keeping
+      useCases: [RecordCatalogItem]
+      purpose: Keep the catalog_dimensions read model (size, weight, hazmat, fragile per catalog item) current.
