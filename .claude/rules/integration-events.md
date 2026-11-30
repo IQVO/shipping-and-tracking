@@ -77,6 +77,11 @@ All on `retailnetwork.shipping-and-tracking.events`, `dataschema` = `urn:retailn
 | `com.retailnetwork.logistics.shipping-and-tracking.journey.PackageExceptionRaised` | `trackingNumber` |
 | `com.retailnetwork.logistics.shipping-and-tracking.journey.PackageReturned` | `trackingNumber` |
 | `com.retailnetwork.logistics.shipping-and-tracking.journey.PackageLost` | `trackingNumber` |
+| `com.retailnetwork.logistics.shipping-and-tracking.journey.PackageEtaWindowAssigned` | `trackingNumber` |
+| `com.retailnetwork.logistics.shipping-and-tracking.journey.PackageDeliveryPointFlagged` | `trackingNumber` |
+| `com.retailnetwork.logistics.shipping-and-tracking.journey.PackageHandedToCarrier` | `trackingNumber` |
+| `com.retailnetwork.logistics.shipping-and-tracking.journey.PackageReadyForCollection` | `trackingNumber` |
+| `com.retailnetwork.logistics.shipping-and-tracking.journey.PackageCollected` | `trackingNumber` |
 
 ### Consumed types
 
@@ -90,6 +95,13 @@ The exact strings are the constants of `internal/adapters/inbound/kafka/handlers
 | `com.retailnetwork.logistics.last-mile-delivery.route.PackageOutForDelivery` | `retailnetwork.last-mile-delivery.events` | last-mile-delivery |
 | `com.retailnetwork.logistics.last-mile-delivery.route.DeliveryAttempted` | `retailnetwork.last-mile-delivery.events` | last-mile-delivery |
 | `com.retailnetwork.logistics.last-mile-delivery.packageattempthistory.PackageReturnInitiated` (also `...route.PackageReturnInitiated`) | `retailnetwork.last-mile-delivery.events` | last-mile-delivery |
+| `com.retailnetwork.logistics.last-mile-delivery.route.StopEtaWindowAssigned` | `retailnetwork.last-mile-delivery.events` | last-mile-delivery |
+| `com.retailnetwork.logistics.last-mile-delivery.deliverypointprofile.DeliveryPointFlagged` | `retailnetwork.last-mile-delivery.events` | last-mile-delivery |
+| `com.retailnetwork.logistics.node-topology.servicearea.ServiceAreaAssigned` | `retailnetwork.node-topology.events` | node-topology |
+| `com.retailnetwork.logistics.node-topology.node.NodeRegistered` | `retailnetwork.node-topology.events` | node-topology |
+| `com.retailnetwork.logistics.node-topology.node.NodeActivated` | `retailnetwork.node-topology.events` | node-topology |
+| `com.retailnetwork.logistics.node-topology.node.NodeSuspended` | `retailnetwork.node-topology.events` | node-topology |
+| `com.retailnetwork.logistics.node-topology.node.NodeRetired` | `retailnetwork.node-topology.events` | node-topology |
 | `com.retailnetwork.commerce.offer-availability.catalogitem.CatalogItemCreated` | `retailnetwork.offer-availability.events` | offer-availability |
 
 ## Consumer group id
