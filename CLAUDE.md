@@ -11,6 +11,8 @@ symlink `AGENTS.md -> CLAUDE.md` (the fleet convention). Delete this file afterw
 design study, not associated with any company: never name a real company, brand, product or program in code, comments,
 ADRs, specs, tests, fixtures or the README.
 
+Agent authority: every MCP tool and A2A skill declares a level (`com.warehouse/authority` _meta / `authority:L<n>` skill tag; L1 read, L2 recommend, L3 write - ADR 0021).
+
 ## What matters
 
 - Two aggregates, `ShippingLabel` (`internal/domain/label`) and `PackageJourney` (`internal/domain/journey`), sharing the
