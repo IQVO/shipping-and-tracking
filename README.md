@@ -61,7 +61,7 @@ internal/
     outbound/memory/         test doubles only (cmd/** never imports them, fitness-tested)
   architecture/              the fitness tests below
 apis/                        openapi.yaml (REST) + asyncapi.yaml (events)
-docs/adr/                    16 ADRs + index
+docs/adr/                    21 ADRs + index
 features/                    14 godog feature files
 charts/shipping-and-tracking/ the Helm chart
 web/                         the shipping_mfe console remote
@@ -166,11 +166,11 @@ The Helm chart is [`charts/shipping-and-tracking/`](charts/shipping-and-tracking
 
 ### Running the MCP server in Kubernetes
 
-`cmd/mcp` is a second, independent deployable beside `cmd/api` ([ADR 0006](docs/adr/0006-mcp-server-adoption.md)): a read-only MCP server over Streamable HTTP. One tool, `get_journey(trackingNumber)`, bound to the same `GetJourney` use case the REST adapter serves; errors carry the REST problem slug (`not-found`). No auth (fleet-wide revert), no Kafka, no relay, no consumers, no jobs: it opens the service database, runs the idempotent boot migrations, answers `/healthz` and serves `/mcp` (`MCP_ADDR`, default `:8090`). The advertised tool registry is pinned byte for byte by a golden file (`internal/adapters/inbound/mcp/testdata/tool_registry.golden.json`).
+`cmd/mcp` is a second, independent deployable beside `cmd/api` ([ADR 0006](docs/adr/0006-mcp-server-adoption.md)): a read-only MCP server over Streamable HTTP. One tool, `get_journey(trackingNumber)`, bound to the same `GetJourney` use case the REST adapter serves and declared authority `L1` in its `_meta["com.warehouse/authority"]` ([ADR 0021](docs/adr/0021-agent-authority-levels.md)); errors carry the REST problem slug (`not-found`). No auth (fleet-wide revert), no Kafka, no relay, no consumers, no jobs: it opens the service database, runs the idempotent boot migrations, answers `/healthz` and serves `/mcp` (`MCP_ADDR`, default `:8090`). The advertised tool registry is pinned byte for byte by a golden file (`internal/adapters/inbound/mcp/testdata/tool_registry.golden.json`).
 
 ### Running the A2A agent in Kubernetes
 
-`cmd/a2a` is a third deployable ([ADR 0009](docs/adr/0009-a2a-inbound-adapter.md)): a read-only A2A server over JSON-RPC. One skill, `get_journey`, sent as `{"skill":"get_journey","arguments":{"trackingNumber":"..."}}` in a data part, bound to the same `GetJourney` use case; every outcome is answered in the message envelope as data or as an RFC 7807-shaped `problem` with the REST slug and status (`not-found` 404), never as a JSON-RPC error. It boots only with `DATABASE_URL` and `A2A_AGENT_URL` (the absolute URL its Agent Card advertises), runs the idempotent boot migrations, and, like `cmd/mcp`, has no auth, no Kafka, no relay, no consumers and no jobs. A2A carries delegation only: facts still travel as CloudEvents through `cmd/api`.
+`cmd/a2a` is a third deployable ([ADR 0009](docs/adr/0009-a2a-inbound-adapter.md)): a read-only A2A server over JSON-RPC. One skill, `get_journey`, sent as `{"skill":"get_journey","arguments":{"trackingNumber":"..."}}` in a data part, tagged `authority:L1` on the Agent Card (ADR 0021), bound to the same `GetJourney` use case; every outcome is answered in the message envelope as data or as an RFC 7807-shaped `problem` with the REST slug and status (`not-found` 404), never as a JSON-RPC error. It boots only with `DATABASE_URL` and `A2A_AGENT_URL` (the absolute URL its Agent Card advertises), runs the idempotent boot migrations, and, like `cmd/mcp`, has no auth, no Kafka, no relay, no consumers and no jobs. A2A carries delegation only: facts still travel as CloudEvents through `cmd/api`.
 
 ## Operator micro-frontend (`web/`)
 
@@ -205,7 +205,7 @@ CI (`.github/workflows/ci.yml`) runs `lint`, `guide-lint`, `complexity`, `test`,
 
 ## Architecture Decision Records
 
-[docs/adr/](docs/adr/index.md) — index plus 18 ADRs (0001–0018: bounded context, aggregates and invariants, consumed contracts and local read models, CloudEvents envelope and type catalogue, runtime configuration/jobs and retention, MCP server adoption, console remote, fleet observability standard, A2A inbound adapter, fleet REST API guideline, label-time address deliverability check, analytics read side, day-of ETA window on the journey, delivery-point flag relayed by order id, carrier handoff and carrier-events webhook, pickup collection, reverse return labels, the return destination prefix derived from the destination node).
+[docs/adr/](docs/adr/index.md) — index plus 21 ADRs (0001–0021: bounded context, aggregates and invariants, consumed contracts and local read models, CloudEvents envelope and type catalogue, runtime configuration/jobs and retention, MCP server adoption, console remote, fleet observability standard, A2A inbound adapter, fleet REST API guideline, label-time address deliverability check, analytics read side, day-of ETA window on the journey, delivery-point flag relayed by order id, carrier handoff and carrier-events webhook, pickup collection, reverse return labels, the return destination prefix derived from the destination node, the destination station on `LabelIssued`, a replay class for every problem type, agent authority levels on every MCP tool and A2A skill).
 
 ## License
 
