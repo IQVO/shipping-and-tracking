@@ -115,6 +115,17 @@ func TestRouterRequestLogLevelFollowsTheStatus(t *testing.T) {
 	}
 }
 
+func TestRouterDoesNotTraceTheLivenessProbe(t *testing.T) {
+	recorder := recordSpans(t)
+	f := newFixtureLogged(t, slog.New(slog.NewJSONHandler(&bytes.Buffer{}, nil)))
+
+	f.do(t, "GET", "/healthz", "")
+
+	if spans := recorder.Ended(); len(spans) != 0 {
+		t.Fatalf("/healthz produced %d spans, want none: probes must stay out of traces", len(spans))
+	}
+}
+
 func TestRouterDoesNotLogProbes(t *testing.T) {
 	var buf bytes.Buffer
 	f := newFixtureLogged(t, slog.New(slog.NewJSONHandler(&buf, nil)))
