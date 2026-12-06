@@ -113,6 +113,7 @@ func (d Deps) registerTools(server *mcp.Server) {
 			"node it was seen at, when, and applied (false for a scan stored out of order or without an edge " +
 			"from the state it met). Read-only; an unknown tracking number fails with not-found.",
 		Annotations: readOnly,
+		Meta:        authorityL1Meta(),
 	}, d.getJourney)
 }
 
