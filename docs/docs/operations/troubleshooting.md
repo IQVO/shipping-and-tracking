@@ -7,7 +7,7 @@ description: "Symptom, cause, check and fix for the real failure modes of Shippi
 
 # Troubleshooting
 
-Each entry reads symptom, cause, check, fix. Log message texts are the ones the code writes; see [Observability](/docs/operations/observability) for the full list. The operational procedures behind the fixes are in the [Runbook](/docs/operations/runbook). Commands assume the local kind cluster namespace `warehouse-systems`.
+Each entry reads symptom, cause, check, fix. Log message texts are the ones the code writes; see [Observability](/docs/operations/observability) for the full list. The operational procedures behind the fixes are in the [Runbook](/docs/operations/runbook). Commands assume the local k3s cluster namespace `warehouse-systems`.
 
 ## The process does not start
 

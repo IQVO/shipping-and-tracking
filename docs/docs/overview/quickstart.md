@@ -21,7 +21,7 @@ The commands and request bodies below are derived from the code and from `apis/o
 | Docker | Postgres for the local run, and every `make integration` test (testcontainers boots its own Postgres and Kafka) |
 | `golangci-lint` v2.14.0, `gremlins` v0.6.0, `govulncheck` | only for `make lint`, `make mutation`, `make vuln`; the Makefile prints the exact `go install` line when one is missing |
 | Node 20+ | only to build this documentation site (`docs/`) and the console remote (`web/`) |
-| A Kafka broker on `localhost:9092` | the platform runs ONE broker for the whole fleet (reachable at `localhost:9092` from the kind cluster); the repo ships no docker-compose Kafka |
+| A Kafka broker on `localhost:9092` | the platform runs ONE broker for the whole fleet (reachable at `localhost:9092` from the k3s cluster); the repo ships no docker-compose Kafka |
 
 ## Make targets
 
