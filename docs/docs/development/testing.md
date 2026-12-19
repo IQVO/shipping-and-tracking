@@ -16,10 +16,23 @@ description: "The test pyramid of Shipping & Tracking as it is: unit, integratio
 | Repository contract | `internal/adapters/outbound/repocontract` | one case table run against BOTH the memory doubles (`memory_test.go`) and Postgres (`repositories_integration_test.go`) | Docker for the Postgres run |
 | Integration (`-tags=integration`) | 12 `*_integration_test.go` files: `cmd/api/e2e_integration_test.go` (real wiring of the entry point), `cmd/mcp/main_integration_test.go`, `cmd/a2a/main_integration_test.go`, `internal/adapters/inbound/http/{main,idempotency}_integration_test.go`, `internal/adapters/outbound/outbox/{main,relay,relay_cap}_integration_test.go`, `internal/adapters/outbound/postgres/{main,repositories,housekeeping,outbox_trace}_integration_test.go` | | Docker. Each test boots its own Postgres and Kafka with testcontainers (`internal/testing/pgtest`, `internal/testing/kafkatest`); there is no `DATABASE_URL`, no compose file and no skip gate |
 | Contract | `apis/openapi.yaml` and `apis/asyncapi.yaml` linted by Spectral (`.spectral.yaml`, `.spectral.asyncapi.yaml`); `TestEventCatalogueMatchesContract` ties the AsyncAPI to ADR 0004; `TestConsumedTypesAreDocumented` ties consumed types to ADR 0003; `internal/adapters/inbound/mcp/testdata/tool_registry.golden.json` pins the MCP tool registry; `internal/adapters/inbound/a2a/card_test.go` pins the Agent Card | | nothing, plus Spectral in CI |
-| Mutation | gremlins over every `internal/domain/*` package, configuration in `.gremlins.yaml` | efficacy and mutant-coverage thresholds both `90` | `gremlins` v0.6.0 |
+| Mutation | gremlins once per package: every `internal/domain/*` package (`journey`, `label`, `shared`) plus `internal/analytics/report` (Makefile `MUTATION_FAST_PKG` + `MUTATION_ANALYTICS_PKG`); configuration in `.gremlins.yaml`, numbers and the two equivalent `journey` mutants in `MUTATION.md` | thresholds `efficacy: 97`, `mutant-coverage: 99`; measured journey 97.78% / 100%, every other package 100% / 100% | `gremlins` v0.6.0 |
+| Property, model-based, fuzz | `*_prop_test.go`, `Fuzz*`; classification in `PBT.md` (see "Model-based tests" below) | rapid at 100 checks in `make test`, 1000 in `make prop`; every `Fuzz*` 10 s in CI | nothing |
 | Fitness (architecture) | `internal/architecture` | 14 files, 38 test functions, each guard paired with a "sensor bites" test that proves it fails on a bad fixture | nothing |
 | Web remote | `web/src/**/*.test.ts(x)` with Vitest | console screens, API client, config | Node 22, `warehouse-ui-kit` checked out next to the repo |
 | Harness | `scripts/harness/test_hook.py`, `test_repo_lint.py`, `test_red_issue.py` | agent hooks and repo lint | Python 3 |
+
+## Model-based tests
+
+`PBT.md` (section "Model-based coverage") classifies every package, following the fleet rule
+`.claude/rules/fleet/property-and-fuzz-testing.md`. Each stateful aggregate has a rapid model-based test that runs
+random legal and illegal command sequences against an independent model and checks every return value, error, event
+and getter, plus a Snapshot/Restore round trip: `TestJourneyModelProp` (`internal/domain/journey`) and
+`TestLabelModelProp` (`internal/domain/label`); `TestServiceModelProp` (`internal/application/usecases`) does the
+same for the use cases over the in-memory store, the outbox and the CloudEvents wire form. Each has a
+`...PropCoverage` twin that fails when an outcome or state is never reached. `make prop` runs every property test at
+1000 checks per property (only the packages that import rapid); the CI `prop-fuzz` job runs it with
+`make fuzz-smoke`. These tests are what the per-PR mutation job measures (`MUTATION.md`).
 
 ## Fitness tests
 
@@ -48,8 +61,10 @@ Run them with `make arch-test`.
 | `make bdd` | `go test ./... -run TestFeatures -v` | godog scenarios |
 | `make arch-test` | `go test ./internal/architecture/... -v` | fitness tests |
 | `make integration` | `go test -tags=integration ./... -race -count=1` | Docker required; not part of `check` |
-| `make mutation` | gremlins on each `internal/domain/*` package | fast blocking gate |
-| `make mutation-full` | gremlins on `./internal/domain` with `--workers 1 --timeout-coefficient 30` | exhaustive, scheduled in CI |
+| `make mutation` | `gremlins unleash <pkg>` once per package of `MUTATION_FAST_PKG` (`./internal/domain/*/`) and `MUTATION_ANALYTICS_PKG` (`./internal/analytics/report/`); the first failing package stops the loop | same list as the blocking CI `mutation-fast` |
+| `make mutation-full` | gremlins on `./internal/domain` with `--workers 1 --timeout-coefficient 30` | exhaustive, the weekly `mutation` job of `scheduled.yml` |
+| `make prop` | every property test at 1000 checks per property (`scripts/prop.sh 1000`) | CI `prop-fuzz` |
+| `make fuzz-smoke` | every `Fuzz*` target for `FUZZTIME` (10 s) each | CI `prop-fuzz` and the nightly run |
 | `make vuln` | `govulncheck ./...` | needs `govulncheck` |
 | `make check-all` | `check coverage arch-test bdd` | run before pushing |
 | `make check-fast` | `fmt-check vet arch-test` plus the packages changed against `HEAD` | agent Stop hook |
@@ -67,9 +82,10 @@ Chart tests are not Make targets: run `bash charts/shipping-and-tracking/tests/r
 | `test` | build, vet, `make coverage` (90% gate), uploads `coverage.out` | yes |
 | `bdd` | `go test ./... -run TestFeatures -v` | yes |
 | `integration` | `go test -tags=integration ./... -race -count=1` | yes |
-| `mutation-fast` | gremlins on every domain package | yes |
-| `mutation` | exhaustive gremlins, on schedule or manual dispatch; opens or closes a `harness:red` issue | no |
-| `drift` | dead code, `go mod tidy -diff`, knip on `web/`, coverage quality; weekly, advisory | no |
+| `mutation-fast` | gremlins once per package: every `internal/domain/*` package and `internal/analytics/report` (the `make mutation` list), under `ulimit -v 4000000` | yes |
+| `prop-fuzz` | `make prop` and `make fuzz-smoke` | yes |
+| `mutation` (`scheduled.yml`) | exhaustive gremlins on `./internal/domain`, on schedule or manual dispatch; opens or closes a `harness:red` issue | no |
+| `drift` (`scheduled.yml`) | dead code, `go mod tidy -diff`, knip on `web/`, coverage quality; weekly, advisory | no |
 | `api-lint` | Spectral on both specs, fail on warning | yes |
 | `vuln` | govulncheck | yes |
 | `arch-test` | fitness tests | yes |
