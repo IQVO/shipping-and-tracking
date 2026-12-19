@@ -113,9 +113,6 @@ func (h *jmHarness) scan(t *rapid.T) {
 	if rapid.IntRange(0, 24).Draw(t, "bogusType") == 0 {
 		typ = ScanType(rapid.SampledFrom([]string{"", "BOGUS", "delivered", "DELIVERED "}).Draw(t, "bogus"))
 	}
-	if !h.m.pickup && typ == ScanPointDeposited && h.m.state == StateOutForDelivery {
-		typ = ScanDelivered // Observation O2: an applied pickup scan on a ship-to journey is unrestorable
-	}
 	in := ScanInput{
 		ID:     rapid.SampledFrom([]string{"s0", "s1", "s2", "s3", "s4", "s5", "s6", "s7"}).Draw(t, "id"),
 		NodeID: rapid.SampledFrom([]string{"node-a", "node-b", "node-c"}).Draw(t, "node"),
@@ -192,9 +189,6 @@ func (h *jmHarness) closeWith(t *rapid.T, name string, from, to State,
 }
 
 func (h *jmHarness) returnToSender(t *rapid.T) {
-	if h.m.pickup && h.m.state == StateAtStation {
-		return // Observation O3: a returned pickup journey must have been READY_FOR_COLLECTION to restore
-	}
 	h.closeWith(t, "return", StateAtStation, StateReturned, h.j.ReturnToSender, func(at time.Time) shared.Event {
 		return PackageReturned{Header: h.m.header(h.clock), TrackingNumber: h.m.tracking, OrderID: jmOrder, ReturnedAt: at}
 	})
@@ -290,10 +284,10 @@ func (h *jmHarness) flagPoint(t *rapid.T) {
 	h.doFlag(t, reason, flagged)
 }
 
-// noteCarrier is the choice the station computes (ADR 0015). It raises no event and does not bump the
-// version. Observation O1 (PBT.md): Restore replays every applied scan with the CURRENT carrier flag, so
-// a first choice after an applied DELIVERY_FAILED, or clearing a choice, makes the journey unrestorable;
-// the model never does either (the use case only notes a choice at AT_STATION).
+// noteCarrier is the choice the station computes (ADR 0015), or its removal. It raises no event and does not
+// bump the version. Restore replays every applied scan with the CURRENT carrier flag, so a choice (or a
+// removal) that changes where an applied DELIVERY_FAILED leads is refused (ErrIllegalTransition); the model
+// predicts that from its own replay of the applied scans.
 func (h *jmHarness) noteCarrier(t *rapid.T) {
 	carrierID := rapid.SampledFrom([]string{"crr-a", "crr-b", "crr-a", "crr-b", "", "-bad", "crr x", strings.Repeat("c", 65)}).Draw(t, "carrierId")
 	handoff := rapid.SampledFrom([]string{"node-h1", "node-h2", "node-h1", "", "_bad"}).Draw(t, "handoffNode")
@@ -302,20 +296,21 @@ func (h *jmHarness) noteCarrier(t *rapid.T) {
 }
 
 func (h *jmHarness) doCarrier(t *rapid.T, carrierID, handoff string, version int64) {
-	if carrierID == "" && handoff == "" && version == 0 {
-		return // clearing a choice: Observation O1
+	clear := carrierID == "" && handoff == "" && version == 0
+	valid := clear || (jmValidID(carrierID, 64) && jmValidID(handoff, 64) && version != 0)
+	if valid && !clear && h.m.state != StateAtStation {
+		return // the use case only notes a choice at AT_STATION
 	}
-	valid := jmValidID(carrierID, 64) && jmValidID(handoff, 64) && version != 0
-	if valid && (h.m.state != StateAtStation || (h.m.failed && !h.m.carrier())) {
-		return // Observation O1 / the use case's own precondition
+	label, want := "ok", error(nil)
+	switch {
+	case !valid:
+		label, want = "invalid", shared.ErrInvalidSnapshot
+	case h.m.replayEnd(!clear) != h.m.restoreEnd():
+		label, want = "restore-refused", shared.ErrIllegalTransition
 	}
 	err := h.j.NoteCarrierChoice(carrierID, handoff, version)
-	label, want := "ok", error(nil)
-	if !valid {
-		label, want = "invalid", shared.ErrInvalidSnapshot
-	}
 	jmExpect(t, "NoteCarrierChoice", err, want)
-	if valid {
+	if want == nil {
 		h.m.carrierID, h.m.handoff, h.m.areaVersion = carrierID, handoff, version
 	}
 	h.cov.ran("carrier:" + label)
@@ -373,11 +368,11 @@ func TestJourneyModelPropCoverage(t *testing.T) {
 
 var jmOutcomes = []string{
 	"scan:validation", "scan:closed", "scan:duplicate", "scan:out-of-order", "scan:handoff-without-choice",
-	"scan:no-edge", "scan:applied", "exception:ok", "exception:closed",
+	"scan:pickup-scan-on-ship-to", "scan:no-edge", "scan:applied", "exception:ok", "exception:closed",
 	"return:ok", "return:illegal", "return:closed", "uncollected:ok", "uncollected:illegal", "uncollected:closed",
 	"lost:ok", "lost:illegal", "lost:closed", "void:ok", "void:after-handover", "void:closed",
 	"eta:ok", "eta:validation", "eta:closed", "eta:stale", "flag:ok", "flag:validation", "flag:closed", "flag:stale",
-	"carrier:ok", "carrier:invalid", "start:refused", "advance:next-journey",
+	"carrier:ok", "carrier:invalid", "carrier:restore-refused", "start:refused", "advance:next-journey",
 }
 
 func runJourneyModel(t *testing.T, cov *modelCoverage) {

@@ -78,6 +78,10 @@ func TestEveryScanTypeAgainstEveryOpenState(t *testing.T) {
 		for _, from := range openStates {
 			t.Run(string(typ)+"_from_"+string(from), func(t *testing.T) {
 				j := inState(t, from)
+				if typ == ScanPointDeposited || typ == ScanCollected {
+					// The pickup pair belongs to a pickup journey (ADR 0016); a ship-to journey refuses it.
+					j = pickupJourneyAt(t, from)
+				}
 				if typ == ScanCarrierHandoff {
 					// The handoff presumes the deterministic choice (ADR 0015).
 					mustNoErr(t, j.NoteCarrierChoice("crr-1", "node-handoff", 1))

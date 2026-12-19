@@ -109,3 +109,17 @@ amendment of `TestNoAuthMiddlewareReintroduced` in the same commit.
   watched), not by a new sweeper.
 - Kong route `/api/shipping-and-tracking/carrier-events` and the new consumer-group env
   (`ST_AREAS_CONSUMER_GROUP`) are deploy notes for warehouse-infra.
+
+## Addendum 2026-12-19: a carrier choice never changes the outcome of an applied scan
+
+`Restore` replays every applied scan with the journey's CURRENT carrier flag, and a `DELIVERY_FAILED`
+leads to `WITH_CARRIER` only with a choice. A first choice noted after a failed delivery that was applied
+on the network route (the area turned `CARRIER_HANDOFF` while the package was out for delivery), or
+clearing the choice a failed delivery relied on, would make the saved journey unreadable.
+
+`NoteCarrierChoice` therefore refuses, with `ErrIllegalTransition`, a choice (or a removal) after which
+`Restore` would refuse the journey, and changes nothing. The scans use case treats that refusal as "no
+choice": the scan is kept, the journey stays `AT_STATION` on the network route and is delivered from
+there. A package that has not failed a delivery is unaffected; the choice recomputed at a later station
+arrival is not reachable from `AT_STATION`, so a package that failed once under a network-route area is
+delivered by the network, not handed to a carrier.

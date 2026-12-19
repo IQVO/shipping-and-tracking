@@ -162,3 +162,16 @@ above describes is now the class `RETRYABLE` on the catalogue entry of `pickup-p
 ([ADR 0020](./0020-every-problem-type-has-a-replay-class.md)); the list, `capture.DoNotCache` and
 `passesLater` are gone and the behaviour of this refusal is identical. The handler test is now
 `TestOnlyTheRefusalsARequestCanPassLaterAreMarkedRetryable`.
+
+## Addendum 2026-12-19: the commands refuse what `Restore` refuses
+
+`Restore` refuses the pickup fields on a ship-to journey and a returned pickup journey whose scans do not
+end in `READY_FOR_COLLECTION`. The commands now agree:
+
+- `POINT_DEPOSITED` and `COLLECTED` scans are refused on a ship-to journey with `ErrValidation` (422
+  `validation-failed`, nothing stored), like `CARRIER_HANDOFF` without a choice. They are not in the REST
+  `ScanType` enum either; only the consumed last-mile fact of a pickup journey produces them.
+- `ReturnToSender` refuses a pickup journey with `ErrIllegalTransition` ("it returns only from
+  `READY_FOR_COLLECTION`"). A pickup journey is returned by the uncollected sweep (`ReturnUncollected`), not
+  by `PackageReturnInitiated`; the consumer retries the refusal and dead-letters it after the bounded
+  attempts (ADR 0003, PBT.md O5). A closed journey is still acknowledged.
