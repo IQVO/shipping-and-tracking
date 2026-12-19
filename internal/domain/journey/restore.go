@@ -141,7 +141,9 @@ func replay(s Snapshot) (State, error) {
 		if !sc.Applied {
 			continue
 		}
-		if sc.At.Before(last) {
+		// Same guard as the command (RecordScan): the first applied scan has no
+		// predecessor, so a scan before Go's zero instant (year 0) is not "older".
+		if !last.IsZero() && sc.At.Before(last) {
 			return "", fmt.Errorf("applied scan %q is older than the previous applied scan", sc.ID)
 		}
 		to, ok := next(sc.Type, state, carrier)
