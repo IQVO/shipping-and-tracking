@@ -25,8 +25,15 @@ func (j *Journey) RaiseException(now time.Time) ([]shared.Event, error) {
 	}}, nil
 }
 
-// ReturnToSender moves an AT_STATION journey to RETURNED (ReturnToSender).
+// ReturnToSender moves an AT_STATION journey to RETURNED (ReturnToSender). A
+// pickup journey is returned only from READY_FOR_COLLECTION (ReturnUncollected,
+// ADR 0016): Restore refuses a returned pickup journey whose scans end at the
+// station, so this command refuses it too (ErrIllegalTransition).
 func (j *Journey) ReturnToSender(returnedAt, now time.Time) ([]shared.Event, error) {
+	if !j.state.Terminal() && j.pickupPointID != "" {
+		return nil, fmt.Errorf("%w: journey %s is a pickup journey, it returns only from %s (ReturnUncollected)",
+			shared.ErrIllegalTransition, j.tracking, StateReadyForCollection)
+	}
 	if err := j.closeFrom(StateAtStation, StateReturned, now); err != nil {
 		return nil, err
 	}

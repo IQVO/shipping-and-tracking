@@ -8,6 +8,7 @@ import (
 	"github.com/claudioed/shipping-and-tracking/internal/application/repository"
 	"github.com/claudioed/shipping-and-tracking/internal/domain/journey"
 	"github.com/claudioed/shipping-and-tracking/internal/domain/label"
+	"github.com/claudioed/shipping-and-tracking/internal/domain/shared"
 )
 
 // labelPrefix returns the label's destination postal prefix of a journey.
@@ -38,7 +39,9 @@ func (w writer) isCarrierArea(ctx context.Context, prefix string) (bool, error) 
 // noteCarrierChoice computes the deterministic carrier choice over the CURRENT
 // area view for a journey that just arrived at a station of a CARRIER_HANDOFF
 // area, and stores it on the journey (ADR 0015). Every other journey is
-// untouched. It runs inside the caller's unit of work.
+// untouched. A choice the journey refuses (ErrIllegalTransition: an applied
+// DELIVERY_FAILED would change its outcome) is not noted and not an error. It
+// runs inside the caller's unit of work.
 func (w writer) noteCarrierChoice(ctx context.Context, j *journey.Journey) error {
 	if w.AreaModes == nil || j.State() != journey.StateAtStation {
 		return nil
@@ -61,5 +64,13 @@ func (w writer) noteCarrierChoice(ctx context.Context, j *journey.Journey) error
 	if !ok {
 		return nil
 	}
-	return j.NoteCarrierChoice(choice.CarrierID, choice.HandoffNodeID, area.Version)
+	err = j.NoteCarrierChoice(choice.CarrierID, choice.HandoffNodeID, area.Version)
+	if errors.Is(err, shared.ErrIllegalTransition) {
+		// The package returned to the station from a failed delivery that was
+		// applied while the area was not CARRIER_HANDOFF: a choice now would
+		// change that scan's outcome and the saved journey could not be read
+		// back. It stays on the network route; the scan itself is kept.
+		return nil
+	}
+	return err
 }

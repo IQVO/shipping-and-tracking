@@ -142,3 +142,23 @@ func sameNames(got, want []string) bool {
 	}
 	return true
 }
+
+// pickupJourneyAt returns a PICKUP_POINT journey driven to an open state.
+func pickupJourneyAt(t *testing.T, state State) *Journey {
+	t.Helper()
+	if state == StateReadyForCollection {
+		return inState(t, state)
+	}
+	pj := startedPickup(t)
+	switch state {
+	case StateLabelled:
+	case StateWithCarrier:
+		driveTo(t, pj, StateAtStation)
+		mustNoErr(t, pj.NoteCarrierChoice("crr-1", "node-handoff", 1))
+		_, err := pj.RecordScan(scan("s"+string(ScanCarrierHandoff), ScanCarrierHandoff, 4), at(4))
+		mustNoErr(t, err)
+	default:
+		driveTo(t, pj, state)
+	}
+	return pj
+}

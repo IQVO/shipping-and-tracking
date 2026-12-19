@@ -105,7 +105,6 @@ type jmModel struct {
 	areaVersion int64
 	readyAt     time.Time
 	collectedAt time.Time
-	failed      bool // an applied DELIVERY_FAILED is on the journey
 }
 
 func (m *jmModel) carrier() bool { return m.carrierID != "" }
@@ -146,7 +145,7 @@ type jmScanOutcome struct {
 }
 
 // predictScan applies the documented order of checks: validation, closed, duplicate, out of order,
-// handoff without a choice, then the edge table.
+// handoff without a choice, a pickup scan on a ship-to journey, then the edge table.
 func (m *jmModel) predictScan(in ScanInput) jmScanOutcome {
 	_, typed := jmTypes[in.Type]
 	switch {
@@ -158,8 +157,8 @@ func (m *jmModel) predictScan(in ScanInput) jmScanOutcome {
 		return jmScanOutcome{label: "duplicate", err: ErrDuplicateScan}
 	case !m.lastAt.IsZero() && in.At.Before(m.lastAt):
 		return jmScanOutcome{label: "out-of-order", err: ErrScanOutOfOrder, stored: true}
-	case in.Type == ScanCarrierHandoff && !m.carrier():
-		return jmScanOutcome{label: "handoff-without-choice", err: shared.ErrValidation}
+	case m.refusesKind(in.Type) != "":
+		return jmScanOutcome{label: m.refusesKind(in.Type), err: shared.ErrValidation}
 	}
 	to, ok := jmEdges[jmEdge{in.Type, m.state}]
 	if !ok {
@@ -169,6 +168,18 @@ func (m *jmModel) predictScan(in ScanInput) jmScanOutcome {
 		to = StateWithCarrier
 	}
 	return jmScanOutcome{label: "applied", stored: true, applied: true, to: to}
+}
+
+// refusesKind names the validation refusal of a scan type the journey cannot take at all: a handoff without
+// a carrier choice (ADR 0015), a pickup scan on a ship-to journey (ADR 0016: Restore refuses its fields).
+func (m *jmModel) refusesKind(typ ScanType) string {
+	switch {
+	case typ == ScanCarrierHandoff && !m.carrier():
+		return "handoff-without-choice"
+	case (typ == ScanPointDeposited || typ == ScanCollected) && !m.pickup:
+		return "pickup-scan-on-ship-to"
+	}
+	return ""
 }
 
 var jmTypes = map[ScanType]bool{
@@ -191,7 +202,6 @@ func (m *jmModel) header(now time.Time) shared.Header {
 func (m *jmModel) applyScan(in ScanInput, to State, now time.Time) []shared.Event {
 	from, at := m.state, jmUTC(in.At)
 	m.state, m.lastAt, m.lastNode = to, at, in.NodeID
-	m.failed = m.failed || in.Type == ScanDeliveryFailed
 	h := m.header(now)
 	evs := []shared.Event{PackageScanned{Header: h, TrackingNumber: m.tracking, ScanID: in.ID, NodeID: in.NodeID,
 		ScanType: in.Type, ScannedAt: at, State: to}}
@@ -224,8 +234,44 @@ func (m *jmModel) predictClose(from State) (string, error) {
 		return "closed", ErrJourneyClosed
 	case m.state != from:
 		return "illegal", shared.ErrIllegalTransition
+	case from == StateAtStation && m.pickup:
+		// a returned pickup journey must have been READY_FOR_COLLECTION to restore (ADR 0016)
+		return "illegal", shared.ErrIllegalTransition
 	}
 	return "ok", nil
+}
+
+// replayEnd is the state Restore reaches by replaying the applied scans through the edge table with the
+// carrier flag (a failed delivery goes back to the carrier's custody only with a choice).
+func (m *jmModel) replayEnd(carrier bool) State {
+	state := StateLabelled
+	for _, sc := range m.scans {
+		if !sc.Applied {
+			continue
+		}
+		state = jmEdges[jmEdge{sc.Type, state}]
+		if sc.Type == ScanDeliveryFailed && carrier {
+			state = StateWithCarrier
+		}
+	}
+	return state
+}
+
+// restoreEnd is the state the applied scans must end in for the model's state to restore: the state itself,
+// or the one a closing command left from.
+func (m *jmModel) restoreEnd() State {
+	switch m.state {
+	case StateReturned:
+		if m.pickup {
+			return StateReadyForCollection
+		}
+		return StateAtStation
+	case StateLost:
+		return StateInTransit
+	case StateVoided:
+		return StateLabelled
+	}
+	return m.state
 }
 
 func (m *jmModel) close(to State, now time.Time) {
