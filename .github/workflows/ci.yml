@@ -216,7 +216,11 @@ jobs:
       - name: Install gremlins
         run: go install github.com/go-gremlins/gremlins/cmd/gremlins@v0.6.0
       - name: Mutation testing (every domain package and the analytics read model)
+        # Every class-A aggregate (journey, label) plus shared and analytics/report, the same list as
+        # `make mutation`. ulimit caps a runaway mutant (an unbounded append loop) at ~4 GB, so it ends
+        # as a killed mutant instead of exhausting the runner VM.
         run: |
+          ulimit -v 4000000
           for pkg in ./internal/domain/*/ ./internal/analytics/report/; do
             echo "== gremlins unleash ${pkg%/}"
             gremlins unleash "${pkg%/}" || exit 1
