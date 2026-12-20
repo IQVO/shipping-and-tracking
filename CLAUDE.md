@@ -33,7 +33,7 @@ Agent authority: every MCP tool and A2A skill declares a level (`com.warehouse/a
 ## Gates
 
 `make check` (fmt, vet, build, lint, `go test -race`), `make coverage` (at least 90% over domain and application),
-`make bdd`, `make arch-test`, `make mutation` (gremlins over every `internal/domain/*` package, thresholds 97/99, see `MUTATION.md`),
+`make bdd`, `make arch-test`, `make mutation` (gremlins once per `internal/domain/*` package plus `internal/analytics/report`, thresholds 97/99, see `MUTATION.md`),
 `make integration` (needs Docker; includes the real-wiring test of `cmd/api`). The pre-push hook runs `make check`.
 
 ## Rules for changes
