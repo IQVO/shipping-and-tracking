@@ -187,7 +187,8 @@ make check          # gofmt, vet, build, lint, tests with -race (the pre-push ga
 make coverage       # at least 90% across internal/domain and internal/application
 make bdd            # the godog scenarios
 make integration    # testcontainers Postgres and Kafka, including the real-wiring test of cmd/api (needs Docker)
-make mutation       # gremlins over every internal/domain package
+make mutation       # gremlins once per internal/domain/* package and internal/analytics/report (CI mutation-fast)
+make prop           # property and model-based tests at 1000 checks (PBT.md)
 ```
 
 `make help` lists everything. lefthook wires the same targets as hooks (`lefthook install` once per clone): pre-commit runs `make fmt-check`, `make vet`, `make lint`; pre-push runs `make check`.
@@ -197,11 +198,12 @@ make mutation       # gremlins over every internal/domain package
 - **Unit**: `make test` — domain, use cases, handlers, adapters (race-enabled).
 - **BDD**: `make bdd` — godog scenarios in `features/` (14 feature files).
 - **Integration**: `make integration` — testcontainers Postgres + Kafka, including the real-wiring test of `cmd/api`.
-- **Mutation**: `make mutation` (blocking subset) / `make mutation-full` — gremlins over every `internal/domain` package.
+- **Property and model-based**: `make prop` — rapid properties and the model-based `TestJourneyModelProp`, `TestLabelModelProp`, `TestServiceModelProp` (`PBT.md`).
+- **Mutation**: `make mutation` (the blocking CI `mutation-fast` list: one gremlins run per `internal/domain/*` package plus `internal/analytics/report`, `MUTATION.md`) / `make mutation-full` — the whole `internal/domain` (weekly).
 - **Architecture fitness**: `make arch-test` — `internal/architecture/`.
 - **Web**: lint/typecheck/test/build of `web/` against `warehouse-ui-kit`.
 
-CI (`.github/workflows/ci.yml`) runs `lint`, `guide-lint`, `complexity`, `test`, `bdd`, `integration`, `mutation-fast`, `api-lint`, `vuln`, `helm-lint`, `chart-tests`, `arch-test` and `web` on every push and PR; the exhaustive `mutation` job and the advisory `drift` sensor run on schedule; `docker-publish` pushes the image and `release` tags and publishes the chart.
+CI (`.github/workflows/ci.yml`) runs `lint`, `guide-lint`, `complexity`, `test`, `bdd`, `integration`, `mutation-fast`, `api-lint`, `vuln`, `helm-lint`, `chart-tests`, `arch-test` and `web` on every push and PR; the exhaustive `mutation` job and the advisory `drift` sensor run on schedule (`scheduled.yml`); `docker-publish` pushes the image and `release` tags and publishes the chart.
 
 ## Architecture Decision Records
 
