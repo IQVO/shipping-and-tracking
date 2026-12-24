@@ -61,7 +61,7 @@ internal/
     outbound/memory/         test doubles only (cmd/** never imports them, fitness-tested)
   architecture/              the fitness tests below
 apis/                        openapi.yaml (REST) + asyncapi.yaml (events)
-docs/adr/                    16 ADRs + index
+docs/adr/                    21 ADRs + index
 features/                    14 godog feature files
 charts/shipping-and-tracking/ the Helm chart
 web/                         the shipping_mfe console remote
@@ -166,11 +166,11 @@ The Helm chart is [`charts/shipping-and-tracking/`](charts/shipping-and-tracking
 
 ### Running the MCP server in Kubernetes
 
-`cmd/mcp` is a second, independent deployable beside `cmd/api` ([ADR 0006](docs/adr/0006-mcp-server-adoption.md)): a read-only MCP server over Streamable HTTP. One tool, `get_journey(trackingNumber)`, bound to the same `GetJourney` use case the REST adapter serves; errors carry the REST problem slug (`not-found`). No auth (fleet-wide revert), no Kafka, no relay, no consumers, no jobs: it opens the service database, runs the idempotent boot migrations, answers `/healthz` and serves `/mcp` (`MCP_ADDR`, default `:8090`). The advertised tool registry is pinned byte for byte by a golden file (`internal/adapters/inbound/mcp/testdata/tool_registry.golden.json`).
+`cmd/mcp` is a second, independent deployable beside `cmd/api` ([ADR 0006](docs/adr/0006-mcp-server-adoption.md)): a read-only MCP server over Streamable HTTP. One tool, `get_journey(trackingNumber)`, bound to the same `GetJourney` use case the REST adapter serves and declared authority `L1` in its `_meta["com.warehouse/authority"]` ([ADR 0021](docs/adr/0021-agent-authority-levels.md)); errors carry the REST problem slug (`not-found`). No auth (fleet-wide revert), no Kafka, no relay, no consumers, no jobs: it opens the service database, runs the idempotent boot migrations, answers `/healthz` and serves `/mcp` (`MCP_ADDR`, default `:8090`). The advertised tool registry is pinned byte for byte by a golden file (`internal/adapters/inbound/mcp/testdata/tool_registry.golden.json`).
 
 ### Running the A2A agent in Kubernetes
 
-`cmd/a2a` is a third deployable ([ADR 0009](docs/adr/0009-a2a-inbound-adapter.md)): a read-only A2A server over JSON-RPC. One skill, `get_journey`, sent as `{"skill":"get_journey","arguments":{"trackingNumber":"..."}}` in a data part, bound to the same `GetJourney` use case; every outcome is answered in the message envelope as data or as an RFC 7807-shaped `problem` with the REST slug and status (`not-found` 404), never as a JSON-RPC error. It boots only with `DATABASE_URL` and `A2A_AGENT_URL` (the absolute URL its Agent Card advertises), runs the idempotent boot migrations, and, like `cmd/mcp`, has no auth, no Kafka, no relay, no consumers and no jobs. A2A carries delegation only: facts still travel as CloudEvents through `cmd/api`.
+`cmd/a2a` is a third deployable ([ADR 0009](docs/adr/0009-a2a-inbound-adapter.md)): a read-only A2A server over JSON-RPC. One skill, `get_journey`, sent as `{"skill":"get_journey","arguments":{"trackingNumber":"..."}}` in a data part, tagged `authority:L1` on the Agent Card (ADR 0021), bound to the same `GetJourney` use case; every outcome is answered in the message envelope as data or as an RFC 7807-shaped `problem` with the REST slug and status (`not-found` 404), never as a JSON-RPC error. It boots only with `DATABASE_URL` and `A2A_AGENT_URL` (the absolute URL its Agent Card advertises), runs the idempotent boot migrations, and, like `cmd/mcp`, has no auth, no Kafka, no relay, no consumers and no jobs. A2A carries delegation only: facts still travel as CloudEvents through `cmd/api`.
 
 ## Operator micro-frontend (`web/`)
 
@@ -187,7 +187,8 @@ make check          # gofmt, vet, build, lint, tests with -race (the pre-push ga
 make coverage       # at least 90% across internal/domain and internal/application
 make bdd            # the godog scenarios
 make integration    # testcontainers Postgres and Kafka, including the real-wiring test of cmd/api (needs Docker)
-make mutation       # gremlins over every internal/domain package
+make mutation       # gremlins once per internal/domain/* package and internal/analytics/report (CI mutation-fast)
+make prop           # property and model-based tests at 1000 checks (PBT.md)
 ```
 
 `make help` lists everything. lefthook wires the same targets as hooks (`lefthook install` once per clone): pre-commit runs `make fmt-check`, `make vet`, `make lint`; pre-push runs `make check`.
@@ -197,15 +198,16 @@ make mutation       # gremlins over every internal/domain package
 - **Unit**: `make test` — domain, use cases, handlers, adapters (race-enabled).
 - **BDD**: `make bdd` — godog scenarios in `features/` (14 feature files).
 - **Integration**: `make integration` — testcontainers Postgres + Kafka, including the real-wiring test of `cmd/api`.
-- **Mutation**: `make mutation` (blocking subset) / `make mutation-full` — gremlins over every `internal/domain` package.
+- **Property and model-based**: `make prop` — rapid properties and the model-based `TestJourneyModelProp`, `TestLabelModelProp`, `TestServiceModelProp` (`PBT.md`).
+- **Mutation**: `make mutation` (the blocking CI `mutation-fast` list: one gremlins run per `internal/domain/*` package plus `internal/analytics/report`, `MUTATION.md`) / `make mutation-full` — the whole `internal/domain` (weekly).
 - **Architecture fitness**: `make arch-test` — `internal/architecture/`.
 - **Web**: lint/typecheck/test/build of `web/` against `warehouse-ui-kit`.
 
-CI (`.github/workflows/ci.yml`) runs `lint`, `guide-lint`, `complexity`, `test`, `bdd`, `integration`, `mutation-fast`, `api-lint`, `vuln`, `helm-lint`, `chart-tests`, `arch-test` and `web` on every push and PR; the exhaustive `mutation` job and the advisory `drift` sensor run on schedule; `docker-publish` pushes the image and `release` tags and publishes the chart.
+CI (`.github/workflows/ci.yml`) runs `lint`, `guide-lint`, `complexity`, `test`, `bdd`, `integration`, `mutation-fast`, `api-lint`, `vuln`, `helm-lint`, `chart-tests`, `arch-test` and `web` on every push and PR; the exhaustive `mutation` job and the advisory `drift` sensor run on schedule (`scheduled.yml`); `docker-publish` pushes the image and `release` tags and publishes the chart.
 
 ## Architecture Decision Records
 
-[docs/adr/](docs/adr/index.md) — index plus 18 ADRs (0001–0018: bounded context, aggregates and invariants, consumed contracts and local read models, CloudEvents envelope and type catalogue, runtime configuration/jobs and retention, MCP server adoption, console remote, fleet observability standard, A2A inbound adapter, fleet REST API guideline, label-time address deliverability check, analytics read side, day-of ETA window on the journey, delivery-point flag relayed by order id, carrier handoff and carrier-events webhook, pickup collection, reverse return labels, the return destination prefix derived from the destination node).
+[docs/adr/](docs/adr/index.md) — index plus 21 ADRs (0001–0021: bounded context, aggregates and invariants, consumed contracts and local read models, CloudEvents envelope and type catalogue, runtime configuration/jobs and retention, MCP server adoption, console remote, fleet observability standard, A2A inbound adapter, fleet REST API guideline, label-time address deliverability check, analytics read side, day-of ETA window on the journey, delivery-point flag relayed by order id, carrier handoff and carrier-events webhook, pickup collection, reverse return labels, the return destination prefix derived from the destination node, the destination station on `LabelIssued`, a replay class for every problem type, agent authority levels on every MCP tool and A2A skill).
 
 ## License
 

@@ -1,0 +1,20 @@
+{
+  "name": "com.retailnetwork.logistics/shipping-and-tracking",
+  "version": "0.1.12",
+  "title": "Shipping And Tracking MCP",
+  "description": "Issues shipping labels (the only place outside customer-ordering that ever sees a ship-to address) and owns each package's journey: one customer-visible timeline consolidated from vendor handover, load and delivery facts, ending in delivered, returned or lost.",
+  "websiteUrl": "https://iqvo.github.io/shipping-and-tracking/",
+  "repository": {
+    "url": "https://github.com/IQVO/shipping-and-tracking",
+    "source": "github"
+  },
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "http://localhost:8010/api/mcp/shipping-and-tracking",
+      "protocolVersions": [
+        "2025-11-25"
+      ]
+    }
+  ]
+}

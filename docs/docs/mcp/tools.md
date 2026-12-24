@@ -17,11 +17,17 @@ The tool list is read from `internal/adapters/inbound/mcp/tools.go` and from the
 
 ## Tools
 
-| Tool | Annotation | Purpose |
-| --- | --- | --- |
-| `get_journey` | read-only (`readOnlyHint: true`, `idempotentHint: true`, `openWorldHint: false`) | The customer-visible journey of one package |
+| Tool | Annotation | Authority | Purpose |
+| --- | --- | --- | --- |
+| `get_journey` | read-only (`readOnlyHint: true`, `idempotentHint: true`, `openWorldHint: false`) | L1 | The customer-visible journey of one package |
 
 There is exactly one tool, and no write tool.
+
+**Authority (AS-1, [ADR 0021](/docs/adr/0021-agent-authority-levels)).** Every tool declares its level in
+`tools/list` as `_meta["com.warehouse/authority"]` (L1 read, L2 recommend, L3 write); `get_journey` is `L1`. The A2A
+skill `get_journey` carries the same level as the card tag `authority:L1`. `TestEveryAgentToolDeclaresAuthority` (in
+both adapter packages) fails the build on a tool or skill without exactly one valid level. The level is a declaration
+for callers, not access control.
 
 ### `get_journey`
 

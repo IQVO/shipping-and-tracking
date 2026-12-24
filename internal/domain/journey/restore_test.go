@@ -136,3 +136,19 @@ func TestRestoreBoundaries(t *testing.T) {
 		t.Fatalf("a longer scan id must not restore, got %v", err)
 	}
 }
+
+// A first scan before Go's zero instant (year 0) is accepted by RecordScan, which only compares against a previous
+// scan; Restore must accept the journey it left (nightly FuzzConsumersHandleEventData crash, vendor shippedAt
+// 0000-01-01).
+func TestRestoreAcceptsAFirstScanBeforeTheZeroInstant(t *testing.T) {
+	j := started(t)
+	in := scan("ancient", ScanPickupDeparture, 0)
+	in.At = time.Date(0, 1, 1, 0, 0, 0, 0, time.UTC)
+	_, err := j.RecordScan(in, at(1))
+	mustNoErr(t, err)
+	got, err := Restore(j.Snapshot())
+	mustNoErr(t, err)
+	if !reflect.DeepEqual(got.Snapshot(), j.Snapshot()) {
+		t.Fatalf("round trip differs:\n%+v\n%+v", got.Snapshot(), j.Snapshot())
+	}
+}

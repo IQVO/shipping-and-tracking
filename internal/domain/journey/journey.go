@@ -241,7 +241,8 @@ func (j *Journey) store(in ScanInput, applied bool) {
 }
 
 // RecordScan applies one scan. Order of checks: validation, ErrJourneyClosed,
-// ErrDuplicateScan, ErrScanOutOfOrder, then the edge table (ErrIllegalTransition).
+// ErrDuplicateScan, ErrScanOutOfOrder, the scan types that need a carrier choice
+// or a pickup journey (validation), then the edge table (ErrIllegalTransition).
 // The last two keep the scan with Applied=false and report Result.Changed.
 func (j *Journey) RecordScan(in ScanInput, now time.Time) (Result, error) {
 	if err := in.validate(); err != nil {
@@ -263,6 +264,12 @@ func (j *Journey) RecordScan(in ScanInput, now time.Time) (Result, error) {
 	// validation refusal.
 	if in.Type == ScanCarrierHandoff && !j.CarrierChosen() {
 		return Result{}, shared.Invalid("a %s scan requires a journey whose area mode is CARRIER_HANDOFF", in.Type)
+	}
+	// The pickup pair belongs to a pickup journey (ADR 0016): Restore refuses the
+	// pickup fields of a ship-to journey, so the command refuses the scan that
+	// would set them. Nothing is stored, like the handoff refusal above.
+	if (in.Type == ScanPointDeposited || in.Type == ScanCollected) && j.pickupPointID == "" {
+		return Result{}, shared.Invalid("a %s scan requires a pickup journey (destination kind PICKUP_POINT)", in.Type)
 	}
 	to, ok := next(in.Type, j.state, j.CarrierChosen())
 	if !ok {

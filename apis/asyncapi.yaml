@@ -208,6 +208,8 @@ operations:
       - $ref: "#/channels/shippingAndTrackingEvents/messages/PackageEtaWindowAssigned"
       - $ref: "#/channels/shippingAndTrackingEvents/messages/PackageDeliveryPointFlagged"
       - $ref: "#/channels/shippingAndTrackingEvents/messages/PackageHandedToCarrier"
+      - $ref: "#/channels/shippingAndTrackingEvents/messages/PackageReadyForCollection"
+      - $ref: "#/channels/shippingAndTrackingEvents/messages/PackageCollected"
   projectOwnEventsForAnalytics:
     action: receive
     title: Project this context's own events into the analytical database

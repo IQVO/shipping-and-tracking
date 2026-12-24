@@ -1,0 +1,33 @@
+# shipping-and-tracking 0.1.12 (v0.1.12, 4fa285a) - System Assets & Interaction Standard v0.4
+apiVersion: warehouse/application/v1
+application:
+  id: shipping-and-tracking
+  name: Shipping And Tracking
+  kind: bounded-context
+  version: 0.1.12
+  description: Shipping and Tracking - issues shipping labels and owns each package's journey (delivered,
+    returned or lost); publishes events on Kafka
+  repository: https://github.com/IQVO/shipping-and-tracking
+  owners:
+  - claudioed
+  lifecycle: production
+subdomain:
+  id: retail-network
+  name: Retail Network
+  summary: 'The retail fulfillment network: a separate organization owning the customer, the catalogue,
+    the delivery promise, order sourcing and the parcel network.'
+boundedContext:
+  id: shipping-and-tracking
+  name: Shipping And Tracking
+  classification: Generic
+  tier: Retail Network, logistics tier
+  purpose: 'Issues shipping labels (the only place outside customer-ordering that ever sees a ship-to
+    address) and owns each package''s journey: one customer-visible timeline consolidated from vendor
+    handover, load and delivery facts, ending in delivered, returned or lost.'
+  publishes:
+  - retailnetwork.shipping-and-tracking.events
+tags:
+- label
+- journey
+assets: system-assets.yaml
+interactions: interactions.yaml

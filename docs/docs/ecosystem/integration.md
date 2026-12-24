@@ -51,4 +51,4 @@ The consumer lists above come from the AsyncAPI descriptions of the published ev
 
 ## Edge exposure
 
-In the local kind cluster, Kong (port 8000) exposes the API at `/api/shipping-and-tracking`, MCP at `/api/mcp/shipping-and-tracking` (prefix rewritten to `/mcp`) and A2A at `/api/a2a/shipping-and-tracking` (prefix rewritten to `/`); the console remote is served at `/mfes/shipping-and-tracking/` by the Nginx web gateway. Kafka is the platform's single broker.
+In the local k3s cluster, Kong (port 8000) exposes the API at `/api/shipping-and-tracking`, MCP at `/api/mcp/shipping-and-tracking` (prefix rewritten to `/mcp`) and A2A at `/api/a2a/shipping-and-tracking` (prefix rewritten to `/`); the console remote is served at `/mfes/shipping-and-tracking/` by the Nginx web gateway. Kafka is the platform's single broker.

@@ -94,7 +94,7 @@ func Card(cfg Config) *a2a.AgentCard {
 					"with its scanType, nodeId, when, and applied (false for a scan stored out of order or without " +
 					"an edge from the state it met). Answers a 404 problem when no journey has that tracking " +
 					"number. Persists nothing.",
-				Tags:       []string{"shipping", "tracking", "journey", "read"},
+				Tags:       []string{"shipping", "tracking", "journey", "read", "authority:L1"},
 				InputModes: []string{mediaTypeJSON},
 				Examples: []string{
 					`{"skill":"get_journey","arguments":{"trackingNumber":"RN0123456789ABCDEF"}}`,
