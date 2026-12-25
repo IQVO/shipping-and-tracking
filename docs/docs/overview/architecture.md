@@ -22,7 +22,7 @@ Shipping & Tracking follows the fleet's hexagonal (ports and adapters) layout: d
 | Inbound adapter | `internal/adapters/inbound/http` | chi router for `apis/openapi.yaml`: handlers, RFC 9457 problem mapping (`errors.go`), the `Idempotency-Key` middleware, `/healthz`, `/readyz`. No auth middleware |
 | Inbound adapter | `internal/adapters/inbound/kafka` | The four consumers (vendor, linehaul, last-mile, catalog): CloudEvents decode, dispatch on the full `type`, retry with capped backoff, `<topic>.dlq`, consumer spans |
 | Inbound adapter | `internal/adapters/inbound/mcp`, `.../a2a` | The read-only MCP tool and A2A skill `get_journey` |
-| Inbound adapter | `internal/adapters/inbound/requestlog` | Access-log middleware shared by the REST, MCP and A2A routers |
+| Inbound adapter | `internal/adapters/httpobs` | HTTP observability chain (spans, metrics, access log) shared by every router |
 | Scheduler | `internal/scheduler` | Runs the three periodic jobs (`silence-sweep`, `ship-to-purge`, `housekeeping`) |
 | Outbound adapter | `internal/adapters/outbound/postgres` (+ `pgtx`, `migrations/`) | pgxpool repositories, unit of work, outbox repository, inbox (`processed_events`), housekeeping, embedded migrations |
 | Outbound adapter | `internal/adapters/outbound/outbox` | The relay loop that drains `outbox_events` to a sink |

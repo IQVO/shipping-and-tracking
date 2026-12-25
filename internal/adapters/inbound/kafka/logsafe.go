@@ -1,7 +1,15 @@
 package kafka
 
 import (
+	"encoding/json"
+	"errors"
+	"fmt"
 	"strings"
+	"time"
+
+	"github.com/claudioed/shipping-and-tracking/internal/adapters/kafka/cloudevents"
+	"github.com/claudioed/shipping-and-tracking/internal/analytics/report"
+	"github.com/claudioed/shipping-and-tracking/internal/domain/shared"
 )
 
 // Event-derived values (CloudEvent ids, types, subjects, payload fields, decode
@@ -13,10 +21,35 @@ func sanitizeLog(s string) string {
 	return strings.ReplaceAll(strings.ReplaceAll(s, "\r", ""), "\n", "")
 }
 
-// sanitizeErr is sanitizeLog for an error's text ("" for a nil error).
-func sanitizeErr(err error) string {
-	if err == nil {
+// describeErr is the text of err that may be logged or put on a span. A
+// decoding or validation error quotes the payload, so it is replaced by a fixed
+// class (plus the JSON field or offset); the full cause still travels in the
+// dead letter's x-dlq-error header, next to the payload itself. Any other error
+// keeps its sanitized text.
+func describeErr(err error) string {
+	var (
+		typeErr   *json.UnmarshalTypeError
+		syntaxErr *json.SyntaxError
+		timeErr   *time.ParseError
+	)
+	switch {
+	case err == nil:
 		return ""
+	case errors.As(err, &typeErr):
+		return "malformed payload: wrong JSON type for field " + sanitizeLog(typeErr.Field)
+	case errors.As(err, &syntaxErr):
+		return fmt.Sprintf("malformed payload: invalid JSON at offset %d", syntaxErr.Offset)
+	case errors.As(err, &timeErr):
+		return "malformed payload: invalid timestamp"
+	case errors.Is(err, cloudevents.ErrNotCloudEvent):
+		return cloudevents.ErrNotCloudEvent.Error()
+	case errors.Is(err, errBadPayload):
+		return errBadPayload.Error()
+	case errors.Is(err, shared.ErrValidation):
+		return shared.ErrValidation.Error()
+	case errors.Is(err, report.ErrRejected):
+		return report.ErrRejected.Error()
+	default:
+		return sanitizeLog(err.Error())
 	}
-	return sanitizeLog(err.Error())
 }

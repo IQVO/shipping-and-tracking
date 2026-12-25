@@ -27,6 +27,9 @@ type trackingNumberInput struct {
 	TrackingNumber string `json:"trackingNumber" jsonschema:"the tracking number of the package, e.g. RN0123456789ABCDEF"`
 }
 
+// toolGetJourney is the one registered tool.
+const toolGetJourney = "get_journey"
+
 // --- outputs (the REST body, camelCase like the REST contract) ----------------
 
 type scanView struct {
