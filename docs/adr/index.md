@@ -35,3 +35,4 @@ The *Status* column is copied from each ADR's own `## Status` section.
 | [0019](./0019-destination-station-on-label-issued.md) | the delivery station of an area is kept and published as the destination station of `LabelIssued` (supersedes one part of 0015) | Accepted (2026-11-18) |
 | [0020](./0020-every-problem-type-has-a-replay-class.md) | every problem type has a replay class; the not-stored list becomes the class (supersedes the 4xx storage rule of 0005 and 0010) | Accepted (2026-11-19) |
 | [0021](./0021-agent-authority-levels.md) | Agent authority levels on every MCP tool and A2A skill (AS-1) | Accepted (2026-12-06) |
+| [0022](./0022-fleet-observability-standard-v2.md) | Fleet observability standard v2 | Accepted (2026-12-25) |

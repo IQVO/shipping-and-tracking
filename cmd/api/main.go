@@ -46,6 +46,8 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/claudioed/shipping-and-tracking/internal/application/errdesc"
+
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	inboundhttp "github.com/claudioed/shipping-and-tracking/internal/adapters/inbound/http"
@@ -71,7 +73,7 @@ const workerDrainTimeout = 10 * time.Second
 
 func main() {
 	if err := run(context.Background(), os.Getenv); err != nil {
-		slog.Error("service exited with error", "error", err)
+		slog.Error("service exited with error", "error", errdesc.Safe(err))
 		os.Exit(1)
 	}
 }
@@ -215,7 +217,7 @@ func startConsumers(d usecases.Deps, cfg config, logger *slog.Logger) ([]*worker
 			defer close(w.done)
 			logger.Info("consumer running", "consumer", c.Name, "topic", c.Topic, "brokers", cfg.brokers)
 			if err := c.Run(ctx); !errors.Is(err, context.Canceled) {
-				logger.Error("consumer stopped", "consumer", c.Name, "error", err)
+				logger.Error("consumer stopped", "consumer", c.Name, "error", errdesc.Safe(err))
 			}
 		}()
 	}
@@ -290,12 +292,12 @@ func startRelay(pool *pgxpool.Pool, cfg config, logger *slog.Logger) (*worker, f
 		defer close(w.done)
 		defer func() {
 			if err := sink.Close(); err != nil {
-				logger.Error("kafka relay sink close failed", "error", err)
+				logger.Error("kafka relay sink close failed", "error", errdesc.Safe(err))
 			}
 		}()
 		logger.Info("outbox relay running", "publisher", "kafka", "interval", cfg.relayInterval, "max_attempts", cfg.relayMaxAttempt, "topic", outboundkafka.Topic)
 		if err := relay.Run(ctx); !errors.Is(err, context.Canceled) {
-			logger.Error("outbox relay stopped", "error", err)
+			logger.Error("outbox relay stopped", "error", errdesc.Safe(err))
 		}
 	}()
 	return w, stop

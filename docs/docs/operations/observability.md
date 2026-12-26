@@ -7,7 +7,7 @@ description: "OpenTelemetry instruments, spans, log fields, exporter variables, 
 
 # Observability
 
-The service follows the fleet observability standard (ADR 0008): the pod pushes OTLP/gRPC to a Collector (traces to Jaeger, metrics to Prometheus), and writes JSON logs to stdout for Alloy and Loki. Telemetry export never blocks: with no Collector reachable the service loses telemetry and nothing else (`internal/adapters/outbound/telemetry/telemetry.go`).
+The service follows the fleet observability standard (ADR 0008, ADR 0022): the pod pushes OTLP/gRPC to a Collector (traces to Jaeger, metrics to Prometheus), and writes JSON logs to stdout for Alloy and Loki. Telemetry export never blocks: with no Collector reachable the service loses telemetry and nothing else (`internal/adapters/outbound/telemetry/telemetry.go`).
 
 ## Exporter configuration
 
@@ -35,11 +35,15 @@ Source: `internal/adapters/outbound/telemetry/label_metrics.go` (the counter, re
 
 | Span | Kind | Created by | Attributes |
 | --- | --- | --- | --- |
-| `<METHOD> <chi route pattern>` (one name per route, never per tracking number) | server | `otelchi` middleware on every router (`internal/adapters/inbound/http/server.go`, `cmd/mcp/router.go`, `cmd/a2a/router.go`) | otelchi's HTTP attributes |
+| `<METHOD> <chi route pattern>` (one name per route, never per tracking number) | server | `otelchi` middleware on every router (`internal/adapters/httpobs`; `/healthz` and `/readyz` have no span, metric or log line) | otelchi's HTTP attributes |
 | `<topic> process` | consumer | `internal/adapters/inbound/kafka/tracing.go`, one per handling attempt | `messaging.system=kafka`, `messaging.destination.name=<topic>`, `messaging.operation.name=process`; errors are recorded on the span |
-| `a2a.skill <skill>` | internal | `internal/adapters/inbound/a2a/skills.go` | `a2a.skill` |
+| `a2a.skill <skill>` (`unknown` if not advertised) | internal | `internal/adapters/inbound/a2a/skills.go` | `a2a.skill` |
+| `mcp.tool <name>` (`unknown` if not registered) | internal | `internal/adapters/inbound/mcp/tracing.go`, one per `tools/call` | `mcp.tool.name` |
+| `<topic> publish` | producer | `internal/adapters/kafka/producespan`, one per relayed message and dead letter | the `messaging.*` attributes |
+| HTTP `GET` | client | `otelhttp` on the customer-ordering client | otelhttp's HTTP attributes (no query string) |
+| SQL statement | client | `otelpgx` on every pool, child spans only | statement text, never argument values |
 
-Trace context crosses Kafka in both directions. When a use case enqueues an event the active span context is injected into the outbox row's headers inside the same transaction (`internal/adapters/outbound/postgres/outbox_trace.go`), the relay publishes them as ordinary Kafka headers, and a consumer extracts them so its span is a child of the request that enqueued the event. A message without `traceparent` starts a new trace. There are no database or outbound-HTTP client spans.
+Trace context crosses Kafka in both directions. When a use case enqueues an event the active span context is injected into the outbox row's headers inside the same transaction (`internal/adapters/outbound/postgres/outbox_trace.go`), the relay publishes them as ordinary Kafka headers, and a consumer extracts them so its span is a child of the request that enqueued the event. A message without `traceparent` starts a new trace. Each publish is a producer span between the two. Pool statistics are reported as `pgxpool.*` metrics.
 
 ## Logs
 
@@ -47,7 +51,7 @@ JSON on stdout through `log/slog`. When a record is written with a span-carrying
 
 | Message | Level | Fields | Source |
 | --- | --- | --- | --- |
-| `http request` | INFO (4xx WARN, 5xx ERROR) | `method`, `route` (pattern, `unmatched` when none), `status`, `duration_ms`, `bytes`, `request_id`; `/healthz` and `/readyz` are not logged | `internal/adapters/inbound/requestlog/requestlog.go` |
+| `http request` | INFO (4xx WARN, 5xx ERROR) | `method`, `route` (pattern, `unmatched` when none), `status`, `duration_ms`, `bytes`, `request_id`; `/healthz` and `/readyz` are not logged | `internal/adapters/httpobs/logging.go` |
 | `request failed` | ERROR | `error`, `method`, `path` | `internal/adapters/inbound/http/response.go` |
 | `scheduled job finished` / `scheduled job failed; trying again on the next tick` | INFO / ERROR | `job` (`silence-sweep`, `ship-to-purge`, `housekeeping`), `result` or `error` | `internal/scheduler/scheduler.go` |
 | `event processed` | INFO | `type`, `event_id`, `skipped`, `applied` or `recorded` | `internal/adapters/inbound/kafka/handlers.go` |
@@ -60,6 +64,8 @@ JSON on stdout through `log/slog`. When a record is written with a span-carrying
 | `telemetry configured`, `consumer running`, `outbox relay running`, `http server listening` | INFO | `service_name`, `otlp_endpoint`, `consumer`, `topic`, `brokers`, `interval`, `max_attempts`, `addr` | `cmd/api` |
 
 No log line, span attribute, metric attribute or event carries a ship-to address (ADR 0002 A9); `shipto.Address` redacts itself when formatted.
+
+Decoding and validation errors are logged as their class (with the JSON field or offset), never their text; the full cause is in the dead letter's `x-dlq-error` header.
 
 ## Dashboards and alerts
 
