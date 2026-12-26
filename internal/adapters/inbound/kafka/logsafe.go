@@ -23,18 +23,21 @@ func sanitizeLog(s string) string {
 
 // describeErr is the text of err that may be logged or put on a span. A
 // decoding or validation error quotes the payload, so it is replaced by a fixed
-// class (plus the JSON field or offset); the full cause still travels in the
-// dead letter's x-dlq-error header, next to the payload itself. Any other error
-// keeps its sanitized text.
+// class (plus the JSON field or offset), and a Postgres error by its SQLSTATE; the
+// dead letter's x-dlq-error header uses the same text, next to the payload. Any
+// other error keeps its sanitized text.
 func describeErr(err error) string {
 	var (
 		typeErr   *json.UnmarshalTypeError
 		syntaxErr *json.SyntaxError
 		timeErr   *time.ParseError
+		pgErr     interface{ SQLState() string }
 	)
 	switch {
 	case err == nil:
 		return ""
+	case errors.As(err, &pgErr):
+		return "postgres error, SQLSTATE " + pgErr.SQLState()
 	case errors.As(err, &typeErr):
 		return "malformed payload: wrong JSON type for field " + sanitizeLog(typeErr.Field)
 	case errors.As(err, &syntaxErr):

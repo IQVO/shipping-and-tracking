@@ -17,18 +17,19 @@ payload-quoting decode errors in logs.
   routers: RequestID, otelchi, request duration, active requests, request log, Recoverer. `/healthz` and `/readyz`
   are left out of spans, metrics and logs.
 - `otelhttp` on the customer-ordering client; a query or fragment on the configured base URL is dropped.
-- `otelpgx` tracer (statement text, never argument values) and pool statistics on every pgxpool.
+- `otelpgx` tracer (statement text, never argument values) and pool statistics on every pgxpool;
+  `outbound/pgtrace` reduces query errors to their SQLSTATE.
 - A producer span `<topic> publish` for every relayed message and dead letter; its `traceparent` replaces the stored
   one, so a consumer parents on the publish.
 - A failed handling attempt's log lines and dead-letter publish join its consumer span.
 - One span per MCP `tools/call` (`mcp.tool <name>`) and A2A skill. Names a client chose report as `unknown`; spans
   carry a fixed status text or the problem title, never error or detail text.
 - A decoding or validation error is logged and recorded as its class (with the JSON field or offset), never its text.
-  The full cause stays in the dead letter's `x-dlq-error` header, next to the payload.
+  The dead letter's `x-dlq-error` header uses the same text.
 - A fitness test fails on an unwrapped JSON log handler or an untraced pgxpool.
 
 ## Consequences
 
 - One trace shows the request, its queries, the outbound call, the publish and the consumer.
 - A poller's queries (outbox relay, jobs) have no parent span and are not traced.
-- Diagnosing a bad event needs the dead-letter record, not only the log line.
+- Diagnosing a bad event needs the dead-letter record's payload, not only the log line.

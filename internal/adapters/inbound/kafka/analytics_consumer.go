@@ -123,7 +123,7 @@ func (c *AnalyticsConsumer) HandleMessage(ctx context.Context, msg kafkago.Messa
 	event, err := toEvent(kind, evt)
 	if err != nil {
 		//dlq:deterministic toEvent is a pure decode+validation of the event bytes (DataAs, subject and required-field checks; no ctx, no I/O), so cancellation cannot produce this error and the same bytes always fail
-		return c.deadLetter(ctx, msg, err)
+		return c.deadLetter(ctx, msg, fmt.Errorf("%w: %w", errBadPayload, err))
 	}
 	if _, err := c.Projection.Apply(ctx, event); err != nil {
 		if errors.Is(err, report.ErrRejected) {
