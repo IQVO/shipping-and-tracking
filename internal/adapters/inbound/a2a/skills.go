@@ -10,6 +10,8 @@ import (
 	"log/slog"
 	"strings"
 
+	"github.com/claudioed/shipping-and-tracking/internal/application/errdesc"
+
 	"github.com/a2aproject/a2a-go/v2/a2a"
 	"github.com/a2aproject/a2a-go/v2/a2asrv"
 	"go.opentelemetry.io/otel"
@@ -198,7 +200,7 @@ func problemFromUseCase(ctx context.Context, err error, trackingNumber string) *
 	case errors.Is(err, shared.ErrValidation):
 		return problemValidationFailed("the tracking number is not valid")
 	default:
-		slog.ErrorContext(ctx, "a2a skill failed", "error", logReplacer.Replace(err.Error()))
+		slog.ErrorContext(ctx, "a2a skill failed", "error", logReplacer.Replace(errdesc.Safe(err)))
 		return problemInternal()
 	}
 }

@@ -7,6 +7,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/claudioed/shipping-and-tracking/internal/application/errdesc"
+
 	"github.com/claudioed/shipping-and-tracking/internal/adapters/kafka/cloudevents"
 	"github.com/claudioed/shipping-and-tracking/internal/analytics/report"
 	"github.com/claudioed/shipping-and-tracking/internal/domain/shared"
@@ -53,6 +55,6 @@ func describeErr(err error) string {
 	case errors.Is(err, report.ErrRejected):
 		return report.ErrRejected.Error()
 	default:
-		return sanitizeLog(err.Error())
+		return sanitizeLog(errdesc.Safe(err))
 	}
 }
