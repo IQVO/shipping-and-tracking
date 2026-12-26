@@ -15,6 +15,8 @@ import (
 	"time"
 
 	kafkago "github.com/segmentio/kafka-go"
+
+	"github.com/claudioed/shipping-and-tracking/internal/adapters/kafka/producespan"
 )
 
 // DLQSuffix is appended to a consumed topic to name its dead-letter topic
@@ -36,8 +38,10 @@ const (
 
 // writeDLQ publishes msg, retrying (bounded) while the auto-created DLQ topic
 // has no leader yet. Any other error, or exhausting the budget, is returned.
-func writeDLQ(ctx context.Context, w DeadLetterWriter, msg kafkago.Message) error {
-	var err error
+func writeDLQ(ctx context.Context, w DeadLetterWriter, msg kafkago.Message) (err error) {
+	headers, end := producespan.Start(ctx, msg.Topic, msg.Headers)
+	msg.Headers = headers
+	defer func() { end(err) }()
 	for attempt := 0; attempt < dlqTopicReadyAttempts; attempt++ {
 		if err = w.WriteMessages(ctx, msg); err == nil || !isTopicNotReady(err) {
 			return err
@@ -110,7 +114,7 @@ func publishDeadLetter(ctx context.Context, w DeadLetterWriter, dlqTopic string,
 		kafkago.Header{Key: "x-dlq-source-topic", Value: []byte(msg.Topic)},
 		kafkago.Header{Key: "x-dlq-source-partition", Value: []byte(strconv.Itoa(msg.Partition))},
 		kafkago.Header{Key: "x-dlq-source-offset", Value: []byte(strconv.FormatInt(msg.Offset, 10))},
-		kafkago.Header{Key: "x-dlq-error", Value: []byte(cause.Error())},
+		kafkago.Header{Key: "x-dlq-error", Value: []byte(describeErr(cause))},
 		kafkago.Header{Key: "x-dlq-failed-at", Value: []byte(time.Now().UTC().Format(time.RFC3339))},
 	)
 	return writeDLQ(ctx, w, kafkago.Message{Topic: dlqTopic, Key: msg.Key, Value: msg.Value, Headers: headers})

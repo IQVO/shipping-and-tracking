@@ -7,6 +7,7 @@ import (
 
 	segmentio "github.com/segmentio/kafka-go"
 
+	"github.com/claudioed/shipping-and-tracking/internal/adapters/kafka/producespan"
 	"github.com/claudioed/shipping-and-tracking/internal/application/outbox"
 )
 
@@ -57,17 +58,29 @@ func (s *RelaySink) Send(ctx context.Context, msgs ...outbox.Message) error {
 		return nil
 	}
 	out := make([]segmentio.Message, len(msgs))
+	ends := make([]func(error), 0, len(msgs))
+	var err error
+	defer func() {
+		for _, end := range ends {
+			end(err)
+		}
+	}()
 	for i, m := range msgs {
 		if m.Topic == "" {
-			return fmt.Errorf("kafka relay sink: message %d (%s) has no topic", i, m.EventType)
+			err = fmt.Errorf("kafka relay sink: message %d (%s) has no topic", i, m.EventType)
+			return err
 		}
 		headers := make([]segmentio.Header, len(m.Headers))
 		for j, h := range m.Headers {
 			headers[j] = segmentio.Header{Key: h.Key, Value: []byte(h.Value)}
 		}
+		// The stored headers carry the trace of the request that enqueued the
+		// event: the publish span is its child and replaces the traceparent.
+		headers, end := producespan.Start(producespan.Extract(ctx, headers), m.Topic, headers)
+		ends = append(ends, end)
 		out[i] = segmentio.Message{Topic: m.Topic, Key: m.Key, Value: m.Value, Headers: headers}
 	}
-	if err := s.writer.WriteMessages(ctx, out...); err != nil {
+	if err = s.writer.WriteMessages(ctx, out...); err != nil {
 		return fmt.Errorf("kafka relay sink: write %d message(s): %w", len(out), err)
 	}
 	return nil

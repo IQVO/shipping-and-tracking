@@ -16,6 +16,8 @@ import (
 	"strings"
 	"time"
 
+	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
+
 	"github.com/claudioed/shipping-and-tracking/internal/application/ports"
 	"github.com/claudioed/shipping-and-tracking/internal/application/shipto"
 )
@@ -46,7 +48,10 @@ func New(baseURL string, timeout time.Duration) (*Gateway, error) {
 	if timeout <= 0 {
 		timeout = DefaultTimeout
 	}
-	return &Gateway{base: u.String(), client: &http.Client{Timeout: timeout}}, nil
+	// A query or fragment on the base would end up in url.full on the client span.
+	u.RawQuery, u.ForceQuery, u.Fragment = "", false, ""
+	client := &http.Client{Timeout: timeout, Transport: otelhttp.NewTransport(http.DefaultTransport)}
+	return &Gateway{base: u.String(), client: client}, nil
 }
 
 // GetShipTo implements ports.ShipToGateway. 404 is ports.ErrNotFound; a

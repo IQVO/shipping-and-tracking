@@ -45,6 +45,7 @@ func NewServer(deps Deps) *mcp.Server {
 		&mcp.ServerOptions{Instructions: instructions},
 	)
 	deps.registerTools(server)
+	server.AddReceivingMiddleware(traceToolCalls)
 	return server
 }
 
