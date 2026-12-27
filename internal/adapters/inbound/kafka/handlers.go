@@ -33,6 +33,8 @@ const (
 	TypeDeliveryAttempted       = "com.retailnetwork.logistics.last-mile-delivery.route.DeliveryAttempted"
 	TypeStopEtaWindowAssigned   = "com.retailnetwork.logistics.last-mile-delivery.route.StopEtaWindowAssigned"
 	TypeDeliveryPointFlagged    = "com.retailnetwork.logistics.last-mile-delivery.deliverypointprofile.DeliveryPointFlagged"
+	// DeliveryHoldAccepted keeps a held package from being silent (ADR 0023).
+	TypeDeliveryHoldAccepted = "com.retailnetwork.logistics.last-mile-delivery.deliveryhold.DeliveryHoldAccepted"
 	// The entity segment of PackageReturnInitiated is last-mile-delivery's
 	// choice (ADR 0003): the pushed AsyncAPI says packageattempthistory; the
 	// route spelling is a tolerated alias.
@@ -89,6 +91,11 @@ type EtaApplier interface {
 // PointFlagger is the RelayDeliveryPointFlag use case (ADR 0014).
 type PointFlagger interface {
 	Execute(ctx context.Context, cmd usecases.RelayDeliveryPointFlagCmd) (usecases.PointFlagResult, error)
+}
+
+// HoldNoter is the NoteDeliveryHold use case (ADR 0023).
+type HoldNoter interface {
+	Execute(ctx context.Context, cmd usecases.NoteDeliveryHoldCmd) error
 }
 
 // CatalogRecorder is the RecordCatalogItem use case.
@@ -269,8 +276,8 @@ func NewLinehaulConsumer(brokers []string, groupID string, uc ScanApplier, logge
 
 // NewLastMileConsumer reads last-mile-delivery's topic under groupID
 // (LASTMILE_CONSUMER_GROUP).
-func NewLastMileConsumer(brokers []string, groupID string, scans ScanApplier, returner Returner, etas EtaApplier, flagger PointFlagger, logger *slog.Logger) *Consumer {
-	return newConsumer("last-mile consumer", brokers, LastMileTopic, groupID, LastMileHandlers(scans, returner, etas, flagger, logger), logger)
+func NewLastMileConsumer(brokers []string, groupID string, scans ScanApplier, returner Returner, etas EtaApplier, flagger PointFlagger, holds HoldNoter, logger *slog.Logger) *Consumer {
+	return newConsumer("last-mile consumer", brokers, LastMileTopic, groupID, LastMileHandlers(scans, returner, etas, flagger, holds, logger), logger)
 }
 
 // NewCatalogConsumer reads offer-availability's topic under groupID

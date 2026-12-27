@@ -37,7 +37,7 @@ func TestStopEtaWindowAssignedIsDispatchedOnTheFullTypeAndMapped(t *testing.T) {
 		t.Fatalf("type = %q", inbound.TypeStopEtaWindowAssigned)
 	}
 	etas := &fakeEtas{}
-	c := consumerOf(inbound.LastMileHandlers(&fakeScans{}, &fakeReturner{}, etas, &fakeFlagger{}, quiet), true)
+	c := consumerOf(inbound.LastMileHandlers(&fakeScans{}, &fakeReturner{}, etas, &fakeFlagger{}, &fakeHolds{}, quiet), true)
 	data := `{"routeId":"rt-1","stopNo":2,"stopKey":"pkg:RN1","trackingNumbers":["RN1","RN2"],` +
 		`"etaStart":"2026-10-23T13:00:00Z","etaEnd":"2026-10-23T15:00:00Z","extra":true}`
 	if err := c.HandleMessage(context.Background(), envelope(t, "ev-eta", stopEtaType, data)); err != nil {
@@ -74,7 +74,7 @@ func TestStopEtaWindowAssignedBadPayloadsAreDeadLettered(t *testing.T) {
 	for name, data := range bad {
 		t.Run(name, func(t *testing.T) {
 			etas := &fakeEtas{}
-			c := consumerOf(inbound.LastMileHandlers(&fakeScans{}, &fakeReturner{}, etas, &fakeFlagger{}, quiet), true)
+			c := consumerOf(inbound.LastMileHandlers(&fakeScans{}, &fakeReturner{}, etas, &fakeFlagger{}, &fakeHolds{}, quiet), true)
 			if err := c.HandleMessage(context.Background(), envelope(t, "e", stopEtaType, data)); err == nil || len(etas.cmds) != 0 {
 				t.Fatalf("err %v cmds %v, want a poison error and no command", err, etas.cmds)
 			}
@@ -84,14 +84,14 @@ func TestStopEtaWindowAssignedBadPayloadsAreDeadLettered(t *testing.T) {
 
 func TestStopEtaWindowAssignedWithoutAnyTimeIsPoisonAndATransientFailureIsReturned(t *testing.T) {
 	etas := &fakeEtas{}
-	c := consumerOf(inbound.LastMileHandlers(&fakeScans{}, &fakeReturner{}, etas, &fakeFlagger{}, quiet), true)
+	c := consumerOf(inbound.LastMileHandlers(&fakeScans{}, &fakeReturner{}, etas, &fakeFlagger{}, &fakeHolds{}, quiet), true)
 	noTime := []byte(`{"specversion":"1.0","id":"e","source":"/t","type":"` + stopEtaType + `","datacontenttype":"application/json",` +
 		`"data":{"trackingNumbers":["RN1"],"etaStart":"2026-10-23T13:00:00Z","etaEnd":"2026-10-23T15:00:00Z"}}`)
 	if err := c.HandleMessage(context.Background(), noTime); err == nil || len(etas.cmds) != 0 {
 		t.Fatalf("an event with no time has no assignedAt: err %v cmds %v", err, etas.cmds)
 	}
 	boom := errors.New("database down")
-	c = consumerOf(inbound.LastMileHandlers(&fakeScans{}, &fakeReturner{}, &fakeEtas{err: boom}, &fakeFlagger{}, quiet), true)
+	c = consumerOf(inbound.LastMileHandlers(&fakeScans{}, &fakeReturner{}, &fakeEtas{err: boom}, &fakeFlagger{}, &fakeHolds{}, quiet), true)
 	data := `{"trackingNumbers":["RN1"],"etaStart":"2026-10-23T13:00:00Z","etaEnd":"2026-10-23T15:00:00Z"}`
 	if err := c.HandleMessage(context.Background(), envelope(t, "e", stopEtaType, data)); !errors.Is(err, boom) {
 		t.Fatalf("transient = %v", err)

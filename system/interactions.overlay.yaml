@@ -513,11 +513,12 @@ subscriptions:
           - com.retailnetwork.logistics.last-mile-delivery.packageattempthistory.PackageReturnInitiated
           - com.retailnetwork.logistics.last-mile-delivery.route.StopEtaWindowAssigned
           - com.retailnetwork.logistics.last-mile-delivery.deliverypointprofile.DeliveryPointFlagged
+          - com.retailnetwork.logistics.last-mile-delivery.deliveryhold.DeliveryHoldAccepted
     business:
       capability: tracking.package-journey
       process: last-mile-fact-folding
-      useCases: [ApplyScans, ReturnToSender, ApplyEtaWindows, RelayDeliveryPointFlag]
-      purpose: "Fold last-mile facts into journeys: out-for-delivery and delivery-attempt scans, the return to sender, the day-of ETA window and the delivery-point flag."
+      useCases: [ApplyScans, ReturnToSender, ApplyEtaWindows, RelayDeliveryPointFlag, NoteDeliveryHold]
+      purpose: "Fold last-mile facts into journeys: out-for-delivery and delivery-attempt scans, the return to sender, the day-of ETA window, the delivery-point flag and the delivery hold the silence sweep respects."
 
   - id: consume-offer-availability-offer-availability-events
     operation:

@@ -158,6 +158,7 @@ func buildDeps(pool *pgxpool.Pool, cfg config) usecases.Deps {
 		PickupPoints:     postgres.NewPickupPointRepo(pool),
 		PickupHoldDays:   cfg.pickupHoldDays,
 		NodeDestinations: postgres.NewNodeDestinationRepo(pool),
+		Holds:            postgres.NewDeliveryHoldRepo(pool),
 	}
 }
 
@@ -204,7 +205,7 @@ func startConsumers(d usecases.Deps, cfg config, logger *slog.Logger) ([]*worker
 	consumers := []*inboundkafka.Consumer{
 		inboundkafka.NewVendorConsumer(cfg.brokers, cfg.groups[envVendorGroup], applyScans, logger),
 		inboundkafka.NewLinehaulConsumer(cfg.brokers, cfg.groups[envLinehaulGroup], applyScans, logger),
-		inboundkafka.NewLastMileConsumer(cfg.brokers, cfg.groups[envLastMileGroup], applyScans, usecases.NewReturnToSender(d), usecases.NewApplyEtaWindows(d), usecases.NewRelayDeliveryPointFlag(d), logger),
+		inboundkafka.NewLastMileConsumer(cfg.brokers, cfg.groups[envLastMileGroup], applyScans, usecases.NewReturnToSender(d), usecases.NewApplyEtaWindows(d), usecases.NewRelayDeliveryPointFlag(d), usecases.NewNoteDeliveryHold(d), logger),
 		inboundkafka.NewCatalogConsumer(cfg.brokers, cfg.groups[envCatalogGroup], usecases.NewRecordCatalogItem(d), logger),
 		inboundkafka.NewNodeTopologyConsumer(cfg.brokers, cfg.groups[envNodeTopicGroup], usecases.NewApplyAreaAssignment(d), usecases.NewNotePickupPoint(d), usecases.NewNoteNodeDestination(d), logger),
 	}

@@ -31,6 +31,7 @@ CloudEvents `type`, deduplicated on the CloudEvents `id` in `processed_events` (
 | last-mile-delivery | `com.retailnetwork.logistics.last-mile-delivery.packageattempthistory.PackageReturnInitiated` (also accepted: `com.retailnetwork.logistics.last-mile-delivery.route.PackageReturnInitiated`) | `trackingNumber` | `ReturnToSender` |
 | last-mile-delivery | `com.retailnetwork.logistics.last-mile-delivery.route.StopEtaWindowAssigned` (ADR 0013) | `trackingNumbers[]`, `etaStart`, `etaEnd`; the CloudEvents `time` is the `assignedAt` | `AssignEta` per tracking number (the day-of ETA window; not a scan) |
 | last-mile-delivery | `com.retailnetwork.logistics.last-mile-delivery.deliverypointprofile.DeliveryPointFlagged` (ADR 0014) | `trackingNumbers[]`, `reason`, `flaggedAt`; `stopKey` and `failures` dropped | `RelayDeliveryPointFlag` per tracking number (the delivery-point flag; not a scan) |
+| last-mile-delivery | `com.retailnetwork.logistics.last-mile-delivery.deliveryhold.DeliveryHoldAccepted` (ADR 0023) | `assignmentId`, `notBeforeDate` | upsert `delivery_holds`; delays the `AT_STATION` silence window |
 | offer-availability (Conformist) | `com.retailnetwork.commerce.offer-availability.catalogitem.CatalogItemCreated` | `catalogItemId`, `title`, `lengthMm`, `widthMm`, `heightMm`, `weightG`, `hazmat`, `fragile` | upsert `catalog_dimensions` |
 | node-topology (Conformist) | `com.retailnetwork.logistics.node-topology.servicearea.ServiceAreaAssigned` (ADR 0015) | `postalPrefix`, `assignmentVersion`, `deliveryMode`, `carriers[]` (`carrierId`, `handoffNodeId`, `costPerPackageCents`, `transitMinutes`), `deliveryStationNodeId` (kept, ADR 0019); `regionId` read and dropped; absent `deliveryMode`/`carriers` = `NETWORK_ROUTE`, no options | upsert `area_modes` under the assignment-version guard (an equal version also fills a missing station, ADR 0019) |
 
@@ -98,3 +99,8 @@ destination prefix this context derives from the registered `postalCode` (fields
 (`ST_AREAS_CONSUMER_GROUP`) but under its own inbox identity, `node-topology.node-destinations`, so a
 replay of the topic fills it while the older folds skip what they already claimed. `NodeActivated`,
 `NodeSuspended` and `NodeRetired` do not reach it. No new consumed type, topic or consumer group.
+
+## Addendum 2026-12-27: delivery holds (ADR 0023)
+
+`DeliveryHoldAccepted` feeds a fourth local copy, `delivery_holds` (one date per assignment). The contract
+(`apis/asyncapi.yaml`) now lists 15 consumed types from five topics. No new topic or consumer group.

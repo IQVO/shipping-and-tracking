@@ -65,13 +65,17 @@ func (u *SweepSilence) decide(ctx context.Context, tn shared.TrackingNumber, now
 		if err != nil {
 			return "", err
 		}
+		notBefore, err := u.holdOf(ctx, j)
+		if err != nil {
+			return "", err
+		}
 		var events []shared.Event
 		var kind string
 		switch {
 		case j.Lost(now):
 			events, err = j.DeclareLost(now, now)
 			kind = "lost"
-		case j.Silent(now):
+		case j.SilentHeld(now, notBefore):
 			events, err = j.RaiseException(now)
 			kind = "raised"
 		default:
@@ -98,4 +102,17 @@ func (u *SweepSilence) decide(ctx context.Context, tn shared.TrackingNumber, now
 		res.Raised++
 	}
 	return nil
+}
+
+// holdOf returns the hold date of a journey waiting at its station, zero when
+// it has none (ADR 0023). No other state reads it.
+func (u *SweepSilence) holdOf(ctx context.Context, j *journey.Journey) (time.Time, error) {
+	if j.State() != journey.StateAtStation {
+		return time.Time{}, nil
+	}
+	d, err := u.Holds.Get(ctx, j.AssignmentID())
+	if _, err := found(err); err != nil {
+		return time.Time{}, err
+	}
+	return d, nil
 }

@@ -46,7 +46,7 @@ func newSMHarness(cov *modelCoverage) *smHarness {
 	h.deps = usecases.Deps{
 		Labels: s.Labels(), Snapshots: s.Snapshots(), Journeys: s.Journeys(), Catalog: s.Catalog(), Inbox: s.Inbox(),
 		Outbox: s.Outbox(), UoW: s.UnitOfWork(), Clock: h.clock, IDs: &memory.SequentialIDs{}, ShipTo: gw,
-		Sealer: memory.MarkSealer{}, StopKeys: memory.HashKeyer{}, NodeDestinations: s.NodeDestinations(),
+		Sealer: memory.MarkSealer{}, StopKeys: memory.HashKeyer{}, NodeDestinations: s.NodeDestinations(), Holds: s.Holds(),
 	}
 	return h
 }

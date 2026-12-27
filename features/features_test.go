@@ -75,7 +75,7 @@ func newWorld() *world {
 	w.deps = usecases.Deps{
 		Labels: s.Labels(), Snapshots: s.Snapshots(), Journeys: s.Journeys(), Catalog: s.Catalog(), Inbox: s.Inbox(),
 		Outbox: s.Outbox(), UoW: s.UnitOfWork(), Clock: w.clock, IDs: w.ids, ShipTo: w.gateway,
-		Sealer: memory.MarkSealer{}, StopKeys: memory.HashKeyer{}, AreaModes: s.Areas(),
+		Sealer: memory.MarkSealer{}, StopKeys: memory.HashKeyer{}, AreaModes: s.Areas(), Holds: s.Holds(),
 	}
 	return w
 }

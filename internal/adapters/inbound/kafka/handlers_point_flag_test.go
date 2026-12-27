@@ -15,7 +15,7 @@ func TestDeliveryPointFlaggedIsDispatchedOnTheFullTypeAndMapped(t *testing.T) {
 		t.Fatalf("type = %q", inbound.TypeDeliveryPointFlagged)
 	}
 	flagger := &fakeFlagger{}
-	c := consumerOf(inbound.LastMileHandlers(&fakeScans{}, &fakeReturner{}, &fakeEtas{}, flagger, quiet), true)
+	c := consumerOf(inbound.LastMileHandlers(&fakeScans{}, &fakeReturner{}, &fakeEtas{}, flagger, &fakeHolds{}, quiet), true)
 	data := `{"stopKey":"k1","reason":"NOT_HOME","failures":2,"trackingNumbers":["RN1","RN2"],` +
 		`"flaggedAt":"2026-10-23T16:30:00Z","extra":true}`
 	if err := c.HandleMessage(context.Background(), envelope(t, "ev-flag", deliveryPointFlaggedType, data)); err != nil {
@@ -44,7 +44,7 @@ func TestDeliveryPointFlaggedBadPayloadsAreDeadLettered(t *testing.T) {
 	}
 	for name, data := range bad {
 		t.Run(name, func(t *testing.T) {
-			c := consumerOf(inbound.LastMileHandlers(&fakeScans{}, &fakeReturner{}, &fakeEtas{}, &fakeFlagger{}, quiet), true)
+			c := consumerOf(inbound.LastMileHandlers(&fakeScans{}, &fakeReturner{}, &fakeEtas{}, &fakeFlagger{}, &fakeHolds{}, quiet), true)
 			if err := c.HandleMessage(context.Background(), envelope(t, "ev-bad", deliveryPointFlaggedType, data)); err == nil {
 				t.Fatalf("%s: a poison payload must surface to the loop so it is dead-lettered", name)
 			}

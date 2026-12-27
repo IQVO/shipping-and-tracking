@@ -147,11 +147,43 @@ func etaTrackingNumbers(d stopEtaWindowAssignedData) ([]shared.TrackingNumber, e
 	return out, nil
 }
 
+// deliveryHoldAcceptedData is the tolerant local copy of last-mile-delivery's
+// DeliveryHoldAccepted (ADR 0023). changeId, orderId and groupNo are not used.
+type deliveryHoldAcceptedData struct {
+	AssignmentID  string `json:"assignmentId"`
+	NotBeforeDate string `json:"notBeforeDate"`
+}
+
+// holdHandler maps DeliveryHoldAccepted to the delivery hold of its assignment.
+func holdHandler(holds HoldNoter, logger *slog.Logger) HandlerFunc {
+	return func(ctx context.Context, e ce.Event) error {
+		d, err := decodeData[deliveryHoldAcceptedData](e)
+		if err != nil {
+			return err
+		}
+		if !shared.ValidID(d.AssignmentID) {
+			return fmt.Errorf("%w: assignmentId is not a valid id", errBadPayload)
+		}
+		notBefore, err := time.Parse(time.DateOnly, d.NotBeforeDate)
+		if err != nil || notBefore.IsZero() {
+			return fmt.Errorf("%w: notBeforeDate is not a YYYY-MM-DD date", errBadPayload)
+		}
+		if err := holds.Execute(ctx, usecases.NoteDeliveryHoldCmd{
+			Consumer: ConsumerLastMile, EventID: e.ID(), AssignmentID: d.AssignmentID, NotBefore: notBefore,
+		}); err != nil {
+			return err
+		}
+		logger.InfoContext(ctx, "event processed", "type", sanitizeLog(e.Type()), "event_id", sanitizeLog(e.ID()))
+		return nil
+	}
+}
+
 // LastMileHandlers maps PackageOutForDelivery to OUT_FOR_DELIVERY,
 // DeliveryAttempted to DELIVERED or DELIVERY_FAILED (the scan takes the node of
 // the journey's last applied scan, A21), PackageReturnInitiated to
-// ReturnToSender and StopEtaWindowAssigned to the day-of ETA window.
-func LastMileHandlers(scans ScanApplier, returner Returner, etas EtaApplier, flagger PointFlagger, logger *slog.Logger) map[string]HandlerFunc {
+// ReturnToSender, StopEtaWindowAssigned to the day-of ETA window and
+// DeliveryHoldAccepted to the delivery hold of the assignment.
+func LastMileHandlers(scans ScanApplier, returner Returner, etas EtaApplier, flagger PointFlagger, holds HoldNoter, logger *slog.Logger) map[string]HandlerFunc {
 	logger = defaultLogger(logger)
 	returnHandler := func(ctx context.Context, e ce.Event) error {
 		d, err := decodeData[packageReturnInitiatedData](e)
@@ -204,6 +236,7 @@ func LastMileHandlers(scans ScanApplier, returner Returner, etas EtaApplier, fla
 			return applyScans(ctx, logger, scans, ConsumerLastMile, e, facts(nonBlank(d.TrackingNumber), "", typ, when, false))
 		},
 		TypeStopEtaWindowAssigned:         etaHandler(etas, logger),
+		TypeDeliveryHoldAccepted:          holdHandler(holds, logger),
 		TypeDeliveryPointFlagged:          flagHandler(flagger, logger),
 		TypePackageReturnInitiated:        returnHandler,
 		TypePackageReturnInitiatedOnRoute: returnHandler,

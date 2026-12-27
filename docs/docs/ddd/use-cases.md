@@ -125,7 +125,7 @@ Source: `usecases/point_flag.go`, `internal/domain/journey/journey_point_flag.go
 Source: `usecases/sweep.go`, `internal/domain/journey/types.go`.
 
 - **Trigger:** the `silence-sweep` job. Candidate journeys come from `ListStale` in pages of 200 (`SweepPageSize`), each decided in its own unit.
-- **Silence windows** while `HANDED_OVER`, `IN_TRANSIT` or `AT_STATION`: 6 h `SAME_DAY`, 24 h `NEXT_DAY`, 48 h `TWO_DAY`, 72 h `STANDARD`; 12 h while `OUT_FOR_DELIVERY`; `LABELLED` and terminal states are not watched.
+- **Silence windows** while `HANDED_OVER`, `IN_TRANSIT` or `AT_STATION`: 6 h `SAME_DAY`, 24 h `NEXT_DAY`, 48 h `TWO_DAY`, 72 h `STANDARD`; 12 h while `OUT_FOR_DELIVERY`; an `AT_STATION` package under a delivery hold starts its window when the hold lifts (12:00 UTC of its date, ADR 0023); `LABELLED` and terminal states are not watched.
 - **RaiseException:** a watched journey past its window with no unanswered exception gets `PackageExceptionRaised` (reason `NO_SCAN`, the only reason); the state does not change; one exception per silence, a new applied scan re-arms it.
 - **DeclareLost:** an `IN_TRANSIT` journey whose exception stayed unanswered for 48 h moves to `LOST` and enqueues `PackageLost`.
 - **Result:** the job logs `raised=<n> lost=<n> conflicts=<n>`; a concurrent update is counted as a conflict and seen again on the next tick.

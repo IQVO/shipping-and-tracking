@@ -24,6 +24,7 @@ func TestPostgresPassesTheRepositoryContract(t *testing.T) {
 			Labels: postgres.NewLabelRepo(pool), Snapshots: postgres.NewSnapshotRepo(pool), Journeys: postgres.NewJourneyRepo(pool),
 			Catalog: postgres.NewCatalogRepo(pool), Inbox: postgres.NewProcessedEventRepo(pool),
 			NodeDestinations: postgres.NewNodeDestinationRepo(pool), PickupPoints: postgres.NewPickupPointRepo(pool),
+			Holds:  postgres.NewDeliveryHoldRepo(pool),
 			Areas:  postgres.NewAreaModeRepo(pool),
 			Outbox: postgres.NewOutbox(postgres.NewOutboxRepo(pool), kafka.NewEncoder()), UoW: postgres.NewUnitOfWork(pool),
 			OutboxCount: func(ctx context.Context) (int, error) {
@@ -51,7 +52,7 @@ func TestMigrationsGoUpDownUp(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer pool.Close()
-	want := []string{"area_modes", "catalog_dimensions", "idempotency_keys", "journey_scans", "node_destinations", "outbox_events",
+	want := []string{"area_modes", "catalog_dimensions", "delivery_holds", "idempotency_keys", "journey_scans", "node_destinations", "outbox_events",
 		"package_journeys", "pickup_points", "processed_events", "ship_to_snapshots", "shipping_labels"}
 	rows, err := pool.Query(context.Background(),
 		`SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' AND table_name <> 'schema_migrations' ORDER BY table_name`)

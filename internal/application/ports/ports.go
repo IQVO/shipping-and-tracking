@@ -118,6 +118,17 @@ type AreaModeView interface {
 	Get(ctx context.Context, postalPrefix string) (repository.AreaMode, error)
 }
 
+// DeliveryHolds keeps the accepted delivery holds of last-mile-delivery, one
+// per assignment (ADR 0023). Keyed by assignment so that a label issued after
+// the hold is covered too.
+type DeliveryHolds interface {
+	// Put stores the hold date of an assignment, replacing an earlier one. A
+	// blank assignment id or a zero date is an error.
+	Put(ctx context.Context, assignmentID string, notBefore time.Time) error
+	// Get returns the hold date (00:00 UTC of it), or ErrNotFound.
+	Get(ctx context.Context, assignmentID string) (time.Time, error)
+}
+
 // ProcessedEvents is the inbound-consumer idempotency guard (the inbox).
 // Claim records (consumer, CloudEvents id) INSIDE the same UnitOfWork as the
 // event's effect and reports false when an earlier committed handling already

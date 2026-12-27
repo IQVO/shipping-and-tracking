@@ -42,6 +42,8 @@ type Deps struct {
 	// node of node-topology (ADR 0018); only a return label that names its
 	// destination by node reads it.
 	NodeDestinations ports.NodeDestinationView
+	// Holds is the delivery holds of last-mile-delivery (ADR 0023).
+	Holds ports.DeliveryHolds
 	// Metrics records the business outcome of each label-issue attempt; nil
 	// records nothing, so unit tests need no wiring.
 	Metrics ports.LabelMetrics

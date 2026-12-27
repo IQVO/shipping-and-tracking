@@ -45,6 +45,7 @@ func registerRuleSteps(sc *godog.ScenarioContext, w *world) {
 	r.registerConsumed(sc)
 	r.registerLabels(sc)
 	r.registerRelay(sc)
+	r.registerHolds(sc)
 }
 
 // --- driving a package to a state -----------------------------------------
