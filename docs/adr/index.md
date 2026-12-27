@@ -36,3 +36,4 @@ The *Status* column is copied from each ADR's own `## Status` section.
 | [0020](./0020-every-problem-type-has-a-replay-class.md) | every problem type has a replay class; the not-stored list becomes the class (supersedes the 4xx storage rule of 0005 and 0010) | Accepted (2026-11-19) |
 | [0021](./0021-agent-authority-levels.md) | Agent authority levels on every MCP tool and A2A skill (AS-1) | Accepted (2026-12-06) |
 | [0022](./0022-fleet-observability-standard-v2.md) | Fleet observability standard v2 | Accepted (2026-12-25) |
+| [0023](./0023-a-held-package-is-not-silent.md) | a held package is not silent: the delivery hold delays the AT_STATION window | Accepted (2026-12-27) |

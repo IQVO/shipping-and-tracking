@@ -107,12 +107,17 @@ func (j *Journey) unanswered() bool {
 // Silent reports whether ExceptionOnSilence must raise NO_SCAN now: a watched
 // state, a window with no applied scan, and no exception already raised for
 // this silence (ADR 0002 A7).
-func (j *Journey) Silent(now time.Time) bool {
+func (j *Journey) Silent(now time.Time) bool { return j.SilentHeld(now, time.Time{}) }
+
+// SilentHeld is Silent for a journey whose assignment has a delivery hold until
+// the date notBefore (00:00 UTC of it; zero means no hold): the AT_STATION
+// window starts when the hold lifts (ADR 0023).
+func (j *Journey) SilentHeld(now, notBefore time.Time) bool {
 	w := SilenceWindow(j.tier, j.state)
 	if w == 0 || j.lastScanAt.IsZero() || j.unanswered() {
 		return false
 	}
-	return !now.Before(j.lastScanAt.Add(w))
+	return !now.Before(j.silenceFrom(notBefore).Add(w))
 }
 
 // Lost reports whether the package must be declared lost now: IN_TRANSIT with

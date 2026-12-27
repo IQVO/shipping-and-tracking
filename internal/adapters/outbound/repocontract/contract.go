@@ -24,7 +24,9 @@ type Fixture struct {
 	// PickupPoints is the PickupPointView read model (ADR 0016).
 	PickupPoints ports.PickupPointView
 	// Areas is the AreaModeView read model (ADR 0015, ADR 0019).
-	Areas  ports.AreaModeView
+	Areas ports.AreaModeView
+	// Holds is the delivery holds of last-mile-delivery (ADR 0023).
+	Holds  ports.DeliveryHolds
 	Inbox  ports.ProcessedEvents
 	Outbox ports.EventOutbox
 	UoW    ports.UnitOfWork
@@ -59,6 +61,7 @@ func Run(t *testing.T, factory Factory) {
 		{"NodeDestination", nodeDestinationCases},
 		{"PickupPoint", pickupPointCases},
 		{"Area", areaCases},
+		{"DeliveryHold", holdCases},
 		{"Inbox", inboxCases},
 		{"UnitOfWork", unitOfWorkCases},
 	}

@@ -175,7 +175,7 @@ func TestAnalyticsReadSide_EndToEnd(t *testing.T) {
 		Labels: postgres.NewLabelRepo(oltp), Snapshots: postgres.NewSnapshotRepo(oltp), Journeys: postgres.NewJourneyRepo(oltp),
 		Catalog: postgres.NewCatalogRepo(oltp), Inbox: postgres.NewProcessedEventRepo(oltp),
 		Outbox: postgres.NewOutbox(postgres.NewOutboxRepo(oltp), &outboundkafka.Encoder{Topic: topic}),
-		UoW:    postgres.NewUnitOfWork(oltp), Clock: clock, IDs: &memory.SequentialIDs{}, ShipTo: gateway,
+		Holds:  postgres.NewDeliveryHoldRepo(oltp), UoW: postgres.NewUnitOfWork(oltp), Clock: clock, IDs: &memory.SequentialIDs{}, ShipTo: gateway,
 		Sealer: memory.MarkSealer{}, StopKeys: memory.HashKeyer{},
 	}}
 	a, b, c := w.label("NEXT_DAY"), w.label("NEXT_DAY"), w.label("STANDARD")

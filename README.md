@@ -85,7 +85,7 @@ Specified in [`apis/asyncapi.yaml`](apis/asyncapi.yaml) — thirteen published e
 | `retailnetwork.shipping-and-tracking.events` | publishes (via the transactional outbox) | `LabelIssued`, `LabelVoided`, `PackageHandedOver`, `PackageScanned`, `PackageDelivered`, `PackageExceptionRaised`, `PackageReturned`, `PackageLost`, `PackageEtaWindowAssigned`, `PackageDeliveryPointFlagged`, `PackageHandedToCarrier`, `PackageReadyForCollection`, `PackageCollected` |
 | `retailnetwork.vendor-connectivity.events` | consumes | `VendorShipmentConfirmed` |
 | `retailnetwork.linehaul-transportation.events` | consumes | `LoadDeparted`, `LoadArrived` |
-| `retailnetwork.last-mile-delivery.events` | consumes | `PackageOutForDelivery`, `DeliveryAttempted`, `PackageReturnInitiated`, `StopEtaWindowAssigned`, `DeliveryPointFlagged` |
+| `retailnetwork.last-mile-delivery.events` | consumes | `PackageOutForDelivery`, `DeliveryAttempted`, `PackageReturnInitiated`, `StopEtaWindowAssigned`, `DeliveryPointFlagged`, `DeliveryHoldAccepted` |
 | `retailnetwork.offer-availability.events` | consumes | `CatalogItemCreated` |
 | `retailnetwork.node-topology.events` | consumes | `ServiceAreaAssigned`, `NodeRegistered`, `NodeActivated`, `NodeSuspended`, `NodeRetired` |
 

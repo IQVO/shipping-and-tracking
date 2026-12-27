@@ -33,10 +33,11 @@ info:
     No event carries a ship-to address or any part of it (the opaque `stopKey` and the
     postal prefix on LabelIssued are the only derived values; ADR 0002 A9, A10).
 
-    **Consumed.** Fourteen types from five topics (ADR 0003): vendor-connectivity
+    **Consumed.** Fifteen types from five topics (ADR 0003): vendor-connectivity
     VendorShipmentConfirmed, linehaul-transportation LoadDeparted and LoadArrived,
     last-mile-delivery PackageOutForDelivery, DeliveryAttempted,
-    PackageReturnInitiated, StopEtaWindowAssigned and DeliveryPointFlagged (ADR 0014),
+    PackageReturnInitiated, StopEtaWindowAssigned, DeliveryPointFlagged (ADR 0014)
+    and DeliveryHoldAccepted (ADR 0023),
     offer-availability CatalogItemCreated, node-topology ServiceAreaAssigned (ADR 0015)
     and the node lifecycle events NodeRegistered, NodeActivated, NodeSuspended and
     NodeRetired (ADR 0016; NodeRegistered also feeds the destination prefix of every
@@ -172,6 +173,8 @@ channels:
         $ref: "#/components/messages/StopEtaWindowAssigned"
       DeliveryPointFlagged:
         $ref: "#/components/messages/DeliveryPointFlagged"
+      DeliveryHoldAccepted:
+        $ref: "#/components/messages/DeliveryHoldAccepted"
   offerAvailabilityEvents:
     address: retailnetwork.offer-availability.events
     title: offer-availability integration topic (consumed)
@@ -293,7 +296,7 @@ operations:
   consumeLastMileDeliveryEvents:
     action: receive
     title: Consume last-mile-delivery events
-    summary: Receive PackageOutForDelivery, DeliveryAttempted, PackageReturnInitiated, StopEtaWindowAssigned, DeliveryPointFlagged from last-mile-delivery.
+    summary: Receive PackageOutForDelivery, DeliveryAttempted, PackageReturnInitiated, StopEtaWindowAssigned, DeliveryPointFlagged, DeliveryHoldAccepted from last-mile-delivery.
     description: |
       Inbound adapter under internal/adapters/inbound/kafka. Reads `retailnetwork.last-mile-delivery.events` in the
       consumer group named by an environment variable (mandatory), records the CloudEvents
@@ -309,6 +312,7 @@ operations:
       - $ref: "#/channels/lastMileEvents/messages/PackageReturnInitiated"
       - $ref: "#/channels/lastMileEvents/messages/StopEtaWindowAssigned"
       - $ref: "#/channels/lastMileEvents/messages/DeliveryPointFlagged"
+      - $ref: "#/channels/lastMileEvents/messages/DeliveryHoldAccepted"
   consumeOfferAvailabilityEvents:
     action: receive
     title: Consume offer-availability events
@@ -953,6 +957,31 @@ components:
                 "flaggedAt": "2026-10-24T16:30:00Z"
               }
             }
+    DeliveryHoldAccepted:
+      name: DeliveryHoldAccepted
+      title: DeliveryHoldAccepted (consumed from last-mile-delivery)
+      summary: A delivery hold was accepted.
+      description: "`type` = `com.retailnetwork.logistics.last-mile-delivery.deliveryhold.DeliveryHoldAccepted`; subject and key = the assignmentId. Fields relied on: `assignmentId`, `notBeforeDate`. The hold date is copied per assignment and the AT_STATION silence window of its journeys starts no earlier than 12:00 UTC of it (ADR 0023). Nothing is published and no journey changes. A blank assignmentId or a date that is not YYYY-MM-DD is poison."
+      contentType: application/cloudevents+json
+      tags:
+        - name: shipping-and-tracking
+      payload:
+        $ref: "#/components/schemas/DeliveryHoldAcceptedEvent"
+      examples:
+        - name: deliveryHoldAccepted
+          summary: DeliveryHoldAccepted as this service relies on it.
+          payload:
+            specversion: "1.0"
+            id: "8d2e3f4a-5b6c-4d7e-8f9a-0b1c2d3e4f61"
+            source: "/retailnetwork/last-mile-delivery"
+            type: "com.retailnetwork.logistics.last-mile-delivery.deliveryhold.DeliveryHoldAccepted"
+            subject: "asg-5531"
+            time: "2026-10-24T07:20:00Z"
+            datacontenttype: "application/json"
+            dataschema: "urn:retailnetwork:last-mile-delivery:events:DeliveryHoldAccepted:v1"
+            data:
+              assignmentId: "asg-5531"
+              notBeforeDate: "2026-10-26"
     CatalogItemCreated:
       name: CatalogItemCreated
       title: CatalogItemCreated (consumed from offer-availability)
@@ -1565,6 +1594,17 @@ components:
                 trackingNumbers: {"type": "array", "minItems": 1, "items": {"type": "string"}}
                 flaggedAt: {"type": "string", "format": "date-time"}
 
+    DeliveryHoldAcceptedEvent:
+      allOf:
+        - $ref: "#/components/schemas/CloudEventEnvelope"
+        - type: object
+          properties:
+            data:
+              type: object
+              required: [assignmentId, notBeforeDate]
+              properties:
+                assignmentId: { type: string }
+                notBeforeDate: { type: string, format: date, description: Station local date. }
     CatalogItemCreatedEvent:
       allOf:
         - $ref: "#/components/schemas/CloudEventEnvelope"

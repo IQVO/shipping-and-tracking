@@ -27,6 +27,42 @@ Feature: Exception on silence rules from the documentation
       | NEXT_DAY | OUT_FOR_DELIVERY | 15   | 0      |
       | NEXT_DAY | OUT_FOR_DELIVERY | 16   | 1      |
 
+  # Delivery holds (ADR 0023). The scenarios start on 2026-10-23T08:00Z; a hold
+  # until 2026-10-30 lifts at 12:00Z of that date, which is hour 172.
+  Scenario Outline: A held package at its station is silent only after the hold lifts
+    Given a "STANDARD" package has reached "AT_STATION"
+    And event "ev-hold" accepts a delivery hold on assignment "asg-1" until "2026-10-30"
+    When the clock moves to hour <hour>
+    And the silence sweep runs
+    Then the sweep raised <raised> exceptions and declared 0 packages lost
+
+    Examples:
+      | hour | raised |
+      | 100  | 0      |
+      | 243  | 0      |
+      | 244  | 1      |
+
+  Scenario: A hold accepted before the label covers the package
+    Given event "ev-hold" accepts a delivery hold on assignment "asg-1" until "2026-10-30"
+    And a "STANDARD" package has reached "AT_STATION"
+    When the clock moves to hour 100
+    And the silence sweep runs
+    Then the sweep raised 0 exceptions and declared 0 packages lost
+
+  Scenario: A hold does not excuse a package still in transit
+    Given a "STANDARD" package has reached "IN_TRANSIT"
+    And event "ev-hold" accepts a delivery hold on assignment "asg-1" until "2026-10-30"
+    When the clock moves to hour 100
+    And the silence sweep runs
+    Then the sweep raised 1 exceptions and declared 0 packages lost
+
+  Scenario: A hold on another assignment changes nothing
+    Given a "STANDARD" package has reached "AT_STATION"
+    And event "ev-hold" accepts a delivery hold on assignment "asg-2" until "2026-10-30"
+    When the clock moves to hour 100
+    And the silence sweep runs
+    Then the sweep raised 1 exceptions and declared 0 packages lost
+
   Scenario Outline: A same-day package is silent after six hours
     Given a "SAME_DAY" package has reached "IN_TRANSIT"
     When the clock moves to hour <hour> plus <minutes> minutes

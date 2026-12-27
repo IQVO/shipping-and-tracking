@@ -18,6 +18,7 @@ package memory
 import (
 	"context"
 	"sync"
+	"time"
 
 	"github.com/claudioed/shipping-and-tracking/internal/application/repository"
 	"github.com/claudioed/shipping-and-tracking/internal/domain/journey"
@@ -40,6 +41,7 @@ type state struct {
 	areas     map[string]repository.AreaMode
 	points    map[string]repository.PickupPoint
 	nodes     map[string]repository.NodeDestination
+	holds     map[string]time.Time
 	processed map[string]struct{}
 	outbox    []shared.Event
 }
@@ -53,6 +55,7 @@ func newState() state {
 		areas:     map[string]repository.AreaMode{},
 		points:    map[string]repository.PickupPoint{},
 		nodes:     map[string]repository.NodeDestination{},
+		holds:     map[string]time.Time{},
 		processed: map[string]struct{}{},
 	}
 }
@@ -74,7 +77,7 @@ func cloneMap[K comparable, V any](m map[K]V) map[K]V {
 func (s *Store) capture() state {
 	return state{
 		labels: cloneMap(s.st.labels), snapshots: cloneMap(s.st.snapshots), journeys: cloneMap(s.st.journeys),
-		catalog: cloneMap(s.st.catalog), areas: cloneMap(s.st.areas), points: cloneMap(s.st.points), nodes: cloneMap(s.st.nodes), processed: cloneMap(s.st.processed),
+		catalog: cloneMap(s.st.catalog), areas: cloneMap(s.st.areas), points: cloneMap(s.st.points), nodes: cloneMap(s.st.nodes), processed: cloneMap(s.st.processed), holds: cloneMap(s.st.holds),
 		outbox: append([]shared.Event(nil), s.st.outbox...),
 	}
 }

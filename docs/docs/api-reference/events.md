@@ -2,7 +2,7 @@
 id: events
 title: Event catalogue
 sidebar_label: Events
-description: "The CloudEvents Shipping & Tracking publishes on retailnetwork.shipping-and-tracking.events and the fourteen types it consumes from five topics."
+description: "The CloudEvents Shipping & Tracking publishes on retailnetwork.shipping-and-tracking.events and the fifteen types it consumes from five topics."
 ---
 
 # Event catalogue
@@ -91,6 +91,7 @@ Each topic has one consumer group (an environment variable, mandatory), a dead-l
 | `retailnetwork.last-mile-delivery.events` | `com.retailnetwork.logistics.last-mile-delivery.packageattempthistory.PackageReturnInitiated` (the `route` spelling is accepted as an alias) | `ReturnToSender`: `AT_STATION` to `RETURNED`, raising `PackageReturned` |
 | `retailnetwork.last-mile-delivery.events` | `com.retailnetwork.logistics.last-mile-delivery.route.StopEtaWindowAssigned` | `AssignEta` on every tracking number of the stop (the CloudEvents `time` is the `assignedAt`); raises `PackageEtaWindowAssigned`; the stop key is dropped |
 | `retailnetwork.last-mile-delivery.events` | `com.retailnetwork.logistics.last-mile-delivery.deliverypointprofile.DeliveryPointFlagged` (ADR 0014) | `RelayDeliveryPointFlag` on every tracking number of the stop: stores the flag and raises `PackageDeliveryPointFlagged` per package; `stopKey` and `failures` are not used |
+| `retailnetwork.last-mile-delivery.events` | `com.retailnetwork.logistics.last-mile-delivery.deliveryhold.DeliveryHoldAccepted` | hold date per assignment; delays the `AT_STATION` silence window (ADR 0023) |
 | `retailnetwork.offer-availability.events` | `com.retailnetwork.commerce.offer-availability.catalogitem.CatalogItemCreated` | upsert of the local `catalog_dimensions` read model |
 | `retailnetwork.node-topology.events` | `com.retailnetwork.logistics.node-topology.servicearea.ServiceAreaAssigned` (ADR 0015) | upsert of the local `area_modes` read model, only when `assignmentVersion` is newer than the stored row (an equal version also fills a missing `deliveryStationNodeId`, which is kept, ADR 0019) |
 | `retailnetwork.node-topology.events` | `com.retailnetwork.logistics.node-topology.node.NodeRegistered` (ADR 0016, ADR 0018) | a node of any type adds or replaces its row of the local node destination view (`node_destinations`: the node id and the destination prefix derived from `postalCode`); a `PICKUP_POINT` node also adds a row to the local pickup-point view |
