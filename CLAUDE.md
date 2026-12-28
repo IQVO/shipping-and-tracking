@@ -24,7 +24,7 @@ Agent authority: every MCP tool and A2A skill declares a level (`com.warehouse/a
 - Decisions where the model is silent are the numbered assumptions A1..A30 of `docs/adr/0002-aggregates-and-invariants.md`.
   Change one only through a new ADR.
 - Real PostgreSQL and Kafka only. `cmd/**` never imports `internal/adapters/outbound/memory` (test doubles).
-  `DATABASE_URL`, `KAFKA_BROKERS`, `CUSTOMER_ORDERING_URL`, `SHIP_TO_ENCRYPTION_KEY`, `STOP_KEY_SECRET` and the four
+  `DATABASE_URL`, `KAFKA_BROKERS`, `CUSTOMER_ORDERING_URL`, `SHIP_TO_ENCRYPTION_KEY`, `STOP_KEY_SECRET` and the five
   `*_CONSUMER_GROUP` variables are boot-time requirements (ADR 0005).
 - CloudEvents 1.0 structured mode, `com.retailnetwork.logistics.shipping-and-tracking.<label|journey>.<Event>`, topic
   `retailnetwork.shipping-and-tracking.events`, one transactional outbox, one inbox (`processed_events`).
